@@ -36,3 +36,11 @@ G2P 明確參考 `csharp-pinyin` 1.0.0（與本次官方 Core 相同）。`using
 - [csharp-pinyin 原始碼](https://github.com/wolfgitpr/csharp-pinyin)：`Pinyin/Jyutping.cs` 的 List/string overload、`ChineseG2p.IsHanzi` 的字典檢查、`CanTone.Style.NORMAL` 的去聲調行為。採用 NuGet 官方 managed Pinyin.dll，沒有複製其字典或修改其來源碼。
 
 Process 直接呼叫亦可轉換單個漢字，因此不依賴測試程式或宿主一定先呼叫 SetUp。SetUp 轉換保留 phoneticHint、tone、position、duration、phonemeAttributes 及延長音符。
+
+## v0.1.2 複合音節輸出
+
+先前 Parser 已保留 Final，但 BasicJapaneseMapper 只回傳 CV，Process 和 CantoneseTiming 也只建立一個 phoneme，因此 `nei` 只能輸出 `ね`。目前新增分段映射（CV + i/u/鼻音/塞音近似），Process 逐段驗證錄音後一次回傳完整 Result。
+
+phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO。基本時間位置使用音符組總長度、尾端最多 120 ticks，通常不超過總長度的三分之一，最少 1 tick（2 ticks 音符組各段佔 1 tick）。這不引入 Tempo/TimeAxis 或完整 KOtoJA 韻尾時間策略。
+
+此變更只推送至功能分支，經 PR 檢查，未直接更新 main。塞音近似與 VCV 限制見 README。

@@ -6,8 +6,8 @@ namespace Yue2Ja;
 
 internal static class JapaneseAliasResolver {
     public static bool TryResolve(USinger singer, IEnumerable<string> candidates,
-        Phonemizer.Note note, bool phraseStart, out string alias) {
-        var attributes = note.phonemeAttributes?.FirstOrDefault(a => a.index == 0) ?? default;
+        Phonemizer.Note note, int index, bool phraseStart, out string alias) {
+        var attributes = note.phonemeAttributes?.FirstOrDefault(a => a.index == index) ?? default;
         int tone = note.tone + (attributes.toneShift ?? 0);
         string color = attributes.voiceColor ?? "";
         foreach (string cv in candidates) {

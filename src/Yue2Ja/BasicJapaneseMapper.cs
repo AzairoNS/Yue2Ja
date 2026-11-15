@@ -1,6 +1,6 @@
 namespace Yue2Ja;
 
-/// <summary>Deliberately small CV bootstrap. Codas and tone are not rendered in v0.1.</summary>
+/// <summary>Small Japanese approximation: a CV nucleus followed by a glide or coda segment.</summary>
 internal static class BasicJapaneseMapper {
     private static readonly IReadOnlyDictionary<string, string[]> Rows = new Dictionary<string, string[]> {
         [""] = new[] { "あ", "い", "う", "え", "お" },
@@ -13,7 +13,19 @@ internal static class BasicJapaneseMapper {
         ["k"] = new[] { "か", "き", "く", "け", "こ" },
     };
 
-    public static IEnumerable<string> GetCandidates(CantoneseSyllable syllable) {
+    public static IReadOnlyList<string[]> GetSegments(CantoneseSyllable syllable) {
+        var cv = GetCvCandidates(syllable).ToArray();
+        if (cv.Length == 0) return Array.Empty<string[]>();
+        if (syllable.Final.Length == 0) return new[] { cv };
+        string? final = syllable.Final switch {
+            "i" => "い", "u" => "う", "m" or "n" or "ng" => "ん",
+            "p" => "ぷ", "t" => "と", "k" => "く", _ => null,
+        };
+        // Never silently drop an unsupported final.
+        return final is null ? Array.Empty<string[]>() : new[] { cv, new[] { final } };
+    }
+
+    private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable) {
         if (syllable.IsSyllabicNasal) { yield return "ん"; yield break; }
         string initial = syllable.Initial;
         if (initial is "gw" or "kw") initial = initial[..1];

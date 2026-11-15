@@ -2,10 +2,19 @@ using OpenUtau.Api;
 
 namespace Yue2Ja;
 
-// Separate seam for future KOtoJA-style coda timing.
+// Basic tick placement only; not KOtoJA-style consonant/OTO timing.
 internal static class CantoneseTiming {
-    public static Phonemizer.Result AtNoteStart(string alias) => new() {
-        phonemes = new[] { new Phonemizer.Phoneme { index = 0, phoneme = alias, position = 0 } },
-    };
+    // The mapper currently produces at most two segments. Reserve up to 120 ticks
+    // (normally at most one third of the group) for the final, including extenders.
+    // A two-tick group needs the minimum one tick per segment.
+    public static Phonemizer.Result Place(IReadOnlyList<string> aliases, int duration) {
+        int finalLength = Math.Max(1, Math.Min(120, duration / 3));
+        return new() {
+            phonemes = aliases.Select((alias, i) => new Phonemizer.Phoneme {
+                index = i, phoneme = alias, position = i == 0 ? 0 : duration - finalLength,
+            }).ToArray(),
+        };
+    }
+
     public static Phonemizer.Result Empty => new() { phonemes = Array.Empty<Phonemizer.Phoneme>() };
 }

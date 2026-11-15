@@ -19,7 +19,7 @@ public class ClassicSingerIntegrationTests {
             // Valid PCM fixture: file presence is checked by VoicebankLoader (IsTest remains false).
             WritePcmFixture(Path.Combine(directory, "ma.wav"));
             File.WriteAllText(Path.Combine(directory, "oto.ini"),
-                $"ma.wav={alias},0,100,-400,50,20\nmissing.wav=ね,0,100,-400,50,20\n", new UTF8Encoding(false));
+                $"ma.wav={alias},0,100,-400,50,20\nma.wav=ね,0,100,-400,50,20\nma.wav=い,0,100,-400,50,20\nma.wav=ご,0,100,-400,50,20\nma.wav=ん,0,100,-400,50,20\nma.wav=ぞ,0,100,-400,50,20\nmissing.wav=く,0,100,-400,50,20\n", new UTF8Encoding(false));
             var voicebank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
             VoicebankLoader.LoadVoicebank(voicebank);
             using var singer = new ClassicSinger(voicebank);
@@ -36,8 +36,19 @@ public class ClassicSingerIntegrationTests {
                 var phoneme = Assert.Single(Process(lyric).phonemes);
                 Assert.Equal(oto.Alias, phoneme.phoneme);
             }
-            Assert.False(singer.TryGetMappedOto("ね", 60, "", out _));
-            Assert.Empty(Process("nei5").phonemes);
+            foreach (string lyric in new[] { "你", "nei", "nei5", "光", "gwong", "gwong2" }) {
+                var result = Process(lyric).phonemes;
+                Assert.Equal(lyric is "你" or "nei" or "nei5" ? new[] { "ね", "い" } : new[] { "ご", "ん" },
+                    result.Select(p => p.phoneme));
+                Assert.Equal(new[] { 0, 360 }, result.Select(p => p.position));
+                foreach (var phoneme in result) {
+                    Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var segmentOto));
+                    Assert.True(File.Exists(segmentOto.File));
+                }
+            }
+            Assert.True(singer.TryGetMappedOto("ぞ", 60, "", out _));
+            Assert.False(singer.TryGetMappedOto("く", 60, "", out _));
+            Assert.Empty(Process("zoek3").phonemes);
         } finally {
             Directory.Delete(directory, recursive: true);
         }
