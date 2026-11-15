@@ -42,7 +42,7 @@ public class PhonemizerTests {
     [InlineData("maa7", "ま", null)] [InlineData("sak2", "さ", "く")]
     [InlineData("nei5", "ね", "い")] [InlineData("你", "ね", "い")]
     [InlineData("gwong2", "ぐぉ", "ん")] [InlineData("光", "ぐぉ", "ん")]
-    [InlineData("syu1", "しゅ", null)] [InlineData("soeng2", "そ", "ん")]
+    [InlineData("syu1", "す", null)] [InlineData("soeng2", "そ", "ん")]
     [InlineData("zoek3", "ぞ", "く")] [InlineData("sam1", "さ", "ん")]
     [InlineData("san1", "さ", "ん")] [InlineData("sang1", "さ", "ん")]
     [InlineData("sap6", "さ", "ぷ")] [InlineData("jat1", "や", "と")]
@@ -578,6 +578,56 @@ public class PhonemizerTests {
         var failed = Assert.Single(Run(plugin, "gwong").phonemes);
         Assert.NotNull(failed.error);
         Assert.DoesNotContain(singer.Requests, r => r.Alias is "ぐ" or "u お");
+    }
+
+    [Theory]
+    [InlineData("caa", "ちゃ", null)] [InlineData("ci", "ち", null)]
+    [InlineData("cyu", "ちゅ", null)] [InlineData("ce", "ちぇ", null)]
+    [InlineData("co", "ちょ", null)] [InlineData("茶", "ちゃ", null)]
+    [InlineData("caam", "ちゃ", "a m")] [InlineData("cap", "ちゃ", "a p")]
+    [InlineData("cit", "ち", "i t")]
+    [InlineData("syu", "す", null)] [InlineData("syu1", "す", null)]
+    [InlineData("syut", "す", "u t")] [InlineData("syun", "す", "u ん")]
+    public void COnsetAndSyuUseRequestedKanaAndRetainFinals(string lyric, string cv, string? tail) {
+        var singer = new Singer();
+        singer.Aliases[cv] = cv + "C4";
+        singer.Aliases["しゅ"] = "しゅ";
+        if (tail is not null) singer.Aliases[tail] = tail + "C4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var result = Run(plugin, lyric).phonemes;
+        Assert.Equal(tail is null ? new[] { cv + "C4" } : new[] { cv + "C4", tail + "C4" }, result.Select(p => p.phoneme));
+        Assert.All(result, p => Assert.Null(p.error));
+        Assert.DoesNotContain(singer.Requests, r => r.Alias.Contains("しゅ"));
+    }
+
+    [Theory]
+    [InlineData("cik", "ちぇ", "e い", "i k")]
+    [InlineData("cing", "ちぇ", "e い", "i ん")]
+    [InlineData("cuk", "ちょ", "o う", "u k")]
+    [InlineData("cung", "ちょ", "o う", "u ん")]
+    public void COnsetAlsoSupportsSpecialThreeSegmentRimes(string lyric, string cv, string glide, string tail) {
+        var singer = new Singer();
+        foreach (string alias in new[] { cv, glide, tail }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var result = Run(plugin, lyric).phonemes;
+        Assert.Equal(new[] { cv, glide, tail }, result.Select(p => p.phoneme));
+        Assert.Equal(new[] { 0, 240, 360 }, result.Select(p => p.position));
+        Assert.All(result, p => Assert.Null(p.error));
+    }
+
+    [Fact]
+    public void SyuNeverFallsBackToOldShuAndSyutRetainsCvFallback() {
+        var singer = new Singer();
+        singer.Aliases["しゅ"] = "しゅ";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        Assert.NotNull(Assert.Single(Run(plugin, "syu").phonemes).error);
+        singer.Aliases["す"] = "す";
+        singer.Aliases["と"] = "と";
+        Assert.Equal(new[] { "す", "と" }, Run(plugin, "syut").phonemes.Select(p => p.phoneme));
+        Assert.Contains(("u t", 60, ""), singer.Requests);
     }
 
 }

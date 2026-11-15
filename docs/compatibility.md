@@ -82,3 +82,9 @@ BasicJapaneseMapper 的 gw/kw 首選候選只保留拗音，取消原が／か�
 拆分加特殊韻母可達四段。時間預留採 max(1, min(120, duration/max(3, segmentCount)))，維持既有兩／三段位置，又保證四段在短音符中不重疊。尾段 CVVC 與屬性使用實際最後 index。
 
 原 eo→お、合法粵拼表及 ik/ing/uk/ung 的展開規則均保留。
+
+## v0.1.7：c→ちゃ行、syu→す
+
+基於 PR #5 合併後 main `5a6272e`。只修改映射與必要的日文母音 context：c 的 a/i/u/e/o 對應ちゃ/ち/ちゅ/ちぇ/ちょ；s + yu 對應す，保留原 Final，因此 syut/syun 繼續產生 t/n 韻尾。
+
+新增ち結尾的 i context，確保 cit 的 VC 為 i t；ちゃ/ちゅ/ちぇ/ちょ 沿用既有小假名 context。cik/cing/cuk/cung 仍使用特殊三段韻母，VC 仍只作用於最後一段。無 Parser、G2P、時間或查找優先序變更。

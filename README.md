@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.6
+# CantoneseToJapanesePhonemizer v0.1.7
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -56,7 +56,7 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 - `CantoneseSyllable`：Initial（聲母）、Medial（韻核）、Final（韻尾）、Tone 與原始粵拼。`nei5` 為 `n/e/i/5`；`syu1` 為 `s/yu/空/1`；`ng5` 為 `空/ng/空/5`。
 - `CantoneseJyutpingParser`：單音節解析，合法聲母／韻母組合表，成音節鼻音 `m`、`ng`。保留原輸入；比較時接受 ASCII 大小寫與首尾空白。聲調可省略，亦可有單個 0–9 後綴；0／省略表示未指定，7/8/9 正規化為 1/3/6。不以詞彙聲調或入聲聲調組合拒絕發音。仍拒絕多音節、非法聲母／韻母及多個數字後綴。
 - `CantoneseG2p`：使用 `using Pinyin;` 與 `Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, ...)`。SetUp 批次轉換單字漢字，Process 亦支援獨立漢字呼叫；保留音符欄位及 hint 優先權。不自動選擇多字歌詞的第一個音節。
-- `BasicJapaneseMapper`：將音節映射為 CV 加可選滑音及韻尾（最多四段），保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
+- `BasicJapaneseMapper`：將音節映射為 CV 加可選滑音及韻尾（最多四段），保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/c/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
 - `JapaneseAliasResolver`：集中使用 `TryGetMappedOto()`，分別支援每個 phoneme index 的 alternate、voiceColor、toneShift；只回傳確認存在的 `oto.Alias`。
 - `CantoneseTiming`：CV 放於相對 tick 0；每個後續段的預留量為 max(1, min(120, 總長度 / max(3, 段數)))。480 ticks 的三段位置為 0、240、360，四段位置為 0、120、240、360。總長度至少需等於段數。更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
 - `CantoneseToJapanesePhonemizer`：管理 singer 並串接各模組，以 `Process()` 直接產生 OpenUtau Result。
@@ -68,11 +68,15 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 | `你` / `nei` | `ね` + `い` |
 | `光` / `gwong` | 優先 `ぐぉ` + `ん`，缺拗音時拆成 `ぐ + お + ん` |
 | `sau` | `さ` + `う` |
+| `caa / ci / cyu / ce / co` | `ちゃ / ち / ちゅ / ちぇ / ちょ` |
+| `syu / syut / syun` | `す` / `す + u t` / `す + u ん` |
 | `sam` | `さ` + 優先 `a m`，無錄音時回退 `a ん`／`* ん`／`ん` |
 | `san` / `sang` | `さ` + `ん`（或相應連續音 Alias） |
 | `sap` / `jat` | 優先 `さ + a p`／`や + a t`，再回退日文 `ぷ`／`と` 的 VCV／CV |
 | `sik` / `sing` | `せ + い + i k`／`せ + い + ん` |
 | `suk` / `sung` | `そ + う + u k`／`そ + う + ん` |
+
+聲母 c 使用ちゃ行（a/i/u/e/o 對應ちゃ/ち/ちゅ/ちぇ/ちょ），保留原有韻尾與特殊韻母拆分。syu/syut/syun 的首段使用す，syut 的 t 及 syun 的 n 不省略；syut 仍優先找 u t，缺音時才回退 VCV／CV，不回退到舊しゅ。
 
 gw/kw 第一段依母音優先嘗試 `ぐぁ／ぐぃ／ぐぇ／ぐぉ`、`くぁ／くぃ／くぇ／くぉ`；同一拗音的 CV、句首／連續音候選都找不到後，才拆為 `ぐ／く + あ／い／え／お`，不再回退が／か行。輸入仍受既有合法粵拼組合表驗證，沒有新增不合法的拼寫。
 
