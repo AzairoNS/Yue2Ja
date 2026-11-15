@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.2
+# CantoneseToJapanesePhonemizer v0.1.3
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -45,11 +45,11 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 1. 將新的 `src/Yue2Ja/bin/Release/net10.0/Yue2Ja.dll` 放到 OpenUtau 資料目錄的 `Plugins` 資料夾，替換舊版並移除其他位置的重複 Yue2Ja DLL。官方 OpenUtau 本身已包含相同版本的 `Pinyin.dll`；不需覆蓋它。不要把建置用的 `OpenUtau.Core.dll`、OpenUtau UI 或內建插件 DLL 複製進 Plugins。
 2. 重新啟動對應版本的 OpenUtau，選擇 `YUEtoJA` / `Cantonese to Japanese Phonemizer`。
 3. 選擇有 `ま` CV 錄音的日文音源，分別輸入 `媽`、`maa`、`maa1`，應輸出音源實際的 mapped alias（例如 `ま` 或 `まC4`）。
-4. 換用沒有對應錄音的音源，應沒有成功的 phoneme；目前回傳空 `Result.phonemes`，不冒充成功或輸出未確認的字串。
+4. 換用沒有對應錄音的音源，應沒有成功的 phoneme；缺 Alias 時回傳帶 `Phoneme.error` 的錯誤結果，訊息包含失敗段落及查找過的 Alias，不冒充成功。
 
-目前先搜尋簡單平假名 CV；句首／休止後找不到 CV 時，亦嘗試 `- CV`（例如 `- ま`）。這不是完整 VCV 引擎，只有 `a ま` 等錄音的音源仍未支援。
+句首先搜尋平假名 CV，再嘗試 `- CV`（例如 `- ま`）。相連音符及同一音符內的韻尾，依序搜尋「前段日文母音 + CV」、`* CV`、簡單 CV。例如相連的「媽、你、光」可匹配 `- ま`、`a ね + e い`、`i ご + o ん`。這是基本 VCV Alias 搜尋，未包含完整 CVVC 或音源特有的符號規則。
 
-如果仍然沒有輸出，請先確認選中更新後的 `YUEtoJA`，以及音源的 oto.ini 有 `ま` 或句首 `- ま` 並有對應 WAV。`maa1` 中的 1 不會改變音符音高或查找的 Alias；詞彙聲調不影響發音成敗。
+如果仍然沒有輸出，請先確認選中更新後的 `YUEtoJA`，以及音源的 oto.ini 有對應 Alias/WAV。若顯示 error，可查看錯誤訊息中的段落、Alias、tone、color。`maa1` 中的 1 不會改變音符音高或查找的 Alias；詞彙聲調不影響發音成敗。
 
 ## 模組與限制
 
@@ -71,7 +71,7 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 | `sam` / `san` / `sang` | `さ` + `ん` |
 | `sap` / `jat` / `sik` | `さ` + `ぷ` / `や` + `と` / `し` + `く` |
 
-每一段都必須有錄音並通過 `TryGetMappedOto()`；缺少任何一段會回傳空結果，不退回只有 CV 的不完整發音。韻尾 m/n/ng 暫時都近似為 `ん`；p/t/k 使用 `ぷ`／`と`／`く`，會加入日文元音，並非粵語不除阻塞音。句首 `- CV` fallback 只適用於第一段，第二段目前需要簡單 CV 錄音，未提供完整 VCV 連接搜尋。
+每一段都必須有錄音並通過 `TryGetMappedOto()`；缺少任何一段會回傳錯誤結果，不退回只有 CV 的不完整發音。韻尾 m/n/ng 暫時都近似為 `ん`；p/t/k 使用 `ぷ`／`と`／`く`，會加入日文元音，並非粵語不除阻塞音。句首 `- CV` fallback 只適用於第一段。第二段亦可使用相連母音的 Alias（`e い`、`o ん`）或 `* CV`。母音 context 來自日文映射結果，不會把 OTO 的音高／聲色後綴誤當母音。
 
 上述模組可分別替換或擴充 ChineseToJapanese 表、ENtoJA fallback 及 KOtoJA 式韻尾時間策略。這些擴充尚未實作。
 

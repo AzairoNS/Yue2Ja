@@ -16,5 +16,12 @@ internal static class CantoneseTiming {
         };
     }
 
+    // OpenUtau carries Phoneme.error into UPhoneme.ErrorException; this is not a successful alias.
+    public static Phonemizer.Result Failure(string message) => new() {
+        phonemes = new[] { new Phonemizer.Phoneme {
+            index = 0, phoneme = "error", position = 0, error = new InvalidOperationException(message),
+        } },
+    };
+
     public static Phonemizer.Result Empty => new() { phonemes = Array.Empty<Phonemizer.Phoneme>() };
 }

@@ -75,7 +75,7 @@ public class PhonemizerTests {
         Assert.Empty(Run(plugin, "maa1").phonemes);
         var singer = new Singer();
         plugin.SetSinger(singer);
-        Assert.Empty(Run(plugin, "maa1").phonemes);
+        Assert.NotNull(Assert.Single(Run(plugin, "maa1").phonemes).error);
         Assert.Equal(2, singer.Requests.Count);
         singer.Requests.Clear();
         Assert.Empty(Run(plugin, "not-jyutping").phonemes);
@@ -100,7 +100,7 @@ public class PhonemizerTests {
         singer.Aliases["ま"] = "まC5";
         Assert.Equal("まC5", Assert.Single(Run(plugin, "maa1", attributes).phonemes).phoneme);
         plugin.SetSinger(new Singer());
-        Assert.Empty(Run(plugin, "maa1").phonemes);
+        Assert.NotNull(Assert.Single(Run(plugin, "maa1").phonemes).error);
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class PhonemizerTests {
         plugin.SetSinger(singer);
         Assert.Equal("- まC4", Assert.Single(Run(plugin, "媽").phonemes).phoneme);
         var notes = new[] { new Phonemizer.Note { lyric = "maa", tone = 60, duration = 480 } };
-        Assert.Empty(plugin.Process(notes, null, null, notes[0], null, Array.Empty<Phonemizer.Note>()).phonemes);
+        Assert.NotNull(Assert.Single(plugin.Process(notes, null, null, notes[0], null, Array.Empty<Phonemizer.Note>()).phonemes).error);
     }
 
     [Fact]
@@ -166,11 +166,14 @@ public class PhonemizerTests {
         singer.Aliases["ね"] = "ね";
         var plugin = new CantoneseToJapanesePhonemizer();
         plugin.SetSinger(singer);
-        Assert.Empty(Run(plugin, "nei").phonemes);
+        var failure = Assert.Single(Run(plugin, "nei").phonemes);
+        Assert.NotNull(failure.error);
+        Assert.Contains("segment 2", failure.error.Message);
+        Assert.Contains("e い", failure.error.Message);
         Assert.Contains(("い", 60, ""), singer.Requests);
         // A phrase-start vowel is not a valid substitute inside this syllable.
         singer.Aliases["- い"] = "- い";
-        Assert.Empty(Run(plugin, "nei").phonemes);
+        Assert.NotNull(Assert.Single(Run(plugin, "nei").phonemes).error);
     }
 
     [Fact]
@@ -184,7 +187,9 @@ public class PhonemizerTests {
             new Phonemizer.PhonemeAttributes { index = 1, toneShift = 12, voiceColor = "soft", alternate = 2 },
         };
         Assert.Equal(new[] { "ねC4", "い2_softC5" }, Run(plugin, "nei", attributes).phonemes.Select(p => p.phoneme));
-        Assert.Equal(new[] { ("ね", 60, ""), ("い2", 72, "soft") }, singer.Requests);
+        Assert.Contains(("ね", 60, ""), singer.Requests);
+        Assert.Contains(("e い2", 72, "soft"), singer.Requests);
+        Assert.Contains(("い2", 72, "soft"), singer.Requests);
     }
 
     [Theory]
@@ -215,6 +220,54 @@ public class PhonemizerTests {
         plugin.SetSinger(singer);
         Assert.Empty(plugin.Process(new[] { new Phonemizer.Note { lyric = "nei", duration = duration } },
             null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes);
+    }
+
+    [Theory]
+    [InlineData("maa", "a")] [InlineData("nei", "i")]
+    [InlineData("gwong", "n")] [InlineData("syu", "u")]
+    [InlineData("sik", "u")] [InlineData("jat", "o")]
+    public void PreviousNoteContextComesFromItsLastJapaneseSegment(string previous, string context) {
+        var singer = new Singer();
+        singer.Aliases[context + " ね"] = context + " ねC4";
+        singer.Aliases["e い"] = "e い_softC4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var result = plugin.Process(new[] { new Phonemizer.Note { lyric = "你", tone = 60, duration = 480 } },
+            null, null, new Phonemizer.Note { lyric = previous }, null, Array.Empty<Phonemizer.Note>());
+        Assert.Equal(new[] { context + " ねC4", "e い_softC4" }, result.phonemes.Select(p => p.phoneme));
+        Assert.All(result.phonemes, p => Assert.Null(p.error));
+    }
+
+    [Fact]
+    public void ContextualAliasPrecedesWildcardAndCvAndUsesIndexedAttributes() {
+        var singer = new Singer();
+        singer.Aliases["ね"] = "ねC4";
+        singer.Aliases["e い2"] = "e い2_softC5";
+        singer.Aliases["* い2"] = "* い2C5";
+        singer.Aliases["い2"] = "い2C5";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var attributes = new[] { new Phonemizer.PhonemeAttributes {
+            index = 1, alternate = 2, toneShift = 12, voiceColor = "soft",
+        } };
+        var result = Run(plugin, "nei", attributes);
+        Assert.Equal(new[] { "ねC4", "e い2_softC5" }, result.phonemes.Select(p => p.phoneme));
+        Assert.Contains(("e い2", 72, "soft"), singer.Requests);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias.StartsWith("* "));
+    }
+
+    [Fact]
+    public void WrongContextOrPhraseStartFinalIsNeverAccepted() {
+        var singer = new Singer();
+        singer.Aliases["ね"] = "ね";
+        singer.Aliases["o い"] = "o い";
+        singer.Aliases["- い"] = "- い";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var failed = Assert.Single(Run(plugin, "nei").phonemes);
+        Assert.NotNull(failed.error);
+        Assert.Contains("e い, * い, い", failed.error.Message);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias is "o い" or "- い");
     }
 
 }
