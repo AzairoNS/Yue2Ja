@@ -1,0 +1,53 @@
+using System.Text;
+using OpenUtau.Api;
+using OpenUtau.Classic;
+using Xunit;
+
+namespace Yue2Ja.Tests;
+
+public class ClassicSingerIntegrationTests {
+    [Fact]
+    public void DiskVoicebankReturnsExistingCvAndRejectsMissingRecording() {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try {
+            File.WriteAllText(Path.Combine(directory, "character.txt"), "name=Yue2Ja test\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            // Valid PCM fixture: file presence is checked by VoicebankLoader (IsTest remains false).
+            WritePcmFixture(Path.Combine(directory, "ma.wav"));
+            File.WriteAllText(Path.Combine(directory, "oto.ini"),
+                "ma.wav=ま,0,100,-400,50,20\nmissing.wav=ね,0,100,-400,50,20\n", new UTF8Encoding(false));
+            var voicebank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
+            VoicebankLoader.LoadVoicebank(voicebank);
+            using var singer = new ClassicSinger(voicebank);
+            singer.EnsureLoaded();
+            Assert.True(singer.Loaded);
+            Assert.True(singer.TryGetMappedOto("ま", 60, "", out var oto));
+            Assert.True(File.Exists(oto.File));
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            Phonemizer.Result Process(string lyric) => plugin.Process(
+                new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            var phoneme = Assert.Single(Process("maa1").phonemes);
+            Assert.Equal(oto.Alias, phoneme.phoneme);
+            Assert.False(singer.TryGetMappedOto("ね", 60, "", out _));
+            Assert.Empty(Process("nei5").phonemes);
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void WritePcmFixture(string path) {
+        using var writer = new BinaryWriter(File.Create(path));
+        const int sampleRate = 44100;
+        const int samples = sampleRate / 2;
+        writer.Write(Encoding.ASCII.GetBytes("RIFF")); writer.Write(36 + samples * 2);
+        writer.Write(Encoding.ASCII.GetBytes("WAVEfmt ")); writer.Write(16);
+        writer.Write((short)1); writer.Write((short)1); writer.Write(sampleRate);
+        writer.Write(sampleRate * 2); writer.Write((short)2); writer.Write((short)16);
+        writer.Write(Encoding.ASCII.GetBytes("data")); writer.Write(samples * 2);
+        for (int i = 0; i < samples; i++) writer.Write((short)(1000 * Math.Sin(2 * Math.PI * 220 * i / sampleRate)));
+    }
+}
