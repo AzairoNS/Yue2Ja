@@ -58,7 +58,7 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 - `CantoneseG2p`：使用 `using Pinyin;` 與 `Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, ...)`。SetUp 批次轉換單字漢字，Process 亦支援獨立漢字呼叫；保留音符欄位及 hint 優先權。不自動選擇多字歌詞的第一個音節。
 - `BasicJapaneseMapper`：將音節映射為 CV 加可選韻尾，保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
 - `JapaneseAliasResolver`：集中使用 `TryGetMappedOto()`，分別支援每個 phoneme index 的 alternate、voiceColor、toneShift；只回傳確認存在的 `oto.Alias`。
-- `CantoneseTiming`：CV 放於相對 tick 0；韻尾使用整個音符組（包括延長音符）末端最多 120 ticks，且不超過總長度的三分之一。至少需有 2 ticks 才能安放兩段；更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
+- `CantoneseTiming`：CV 放於相對 tick 0；韻尾使用整個音符組（包括延長音符）末端最多 120 ticks，通常不超過總長度的三分之一，最少保留 1 tick（2 ticks 組各段佔 1 tick）。至少需有 2 ticks 才能安放兩段；更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
 - `CantoneseToJapanesePhonemizer`：管理 singer 並串接各模組，以 `Process()` 直接產生 OpenUtau Result。
 
 複合音節現在會輸出多個 Alias，而不是只輸出第一段：

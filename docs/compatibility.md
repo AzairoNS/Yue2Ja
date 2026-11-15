@@ -41,6 +41,6 @@ Process 直接呼叫亦可轉換單個漢字，因此不依賴測試程式或宿
 
 先前 Parser 已保留 Final，但 BasicJapaneseMapper 只回傳 CV，Process 和 CantoneseTiming 也只建立一個 phoneme，因此 `nei` 只能輸出 `ね`。目前新增分段映射（CV + i/u/鼻音/塞音近似），Process 逐段驗證錄音後一次回傳完整 Result。
 
-phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO。基本時間位置使用音符組總長度、尾端最多 120 ticks 且不超過總長度的三分之一。這不引入 Tempo/TimeAxis 或完整 KOtoJA 韻尾時間策略。
+phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO。基本時間位置使用音符組總長度、尾端最多 120 ticks，通常不超過總長度的三分之一，最少 1 tick（2 ticks 音符組各段佔 1 tick）。這不引入 Tempo/TimeAxis 或完整 KOtoJA 韻尾時間策略。
 
 此變更只推送至功能分支，經 PR 檢查，未直接更新 main。塞音近似與 VCV 限制見 README。

@@ -20,6 +20,7 @@
 環境：Linux x64、.NET SDK 10.0.100、正式 OpenUtau Core commit `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`、csharp-pinyin 1.0.0。
 
 - Release 編譯與 xUnit：88 項通過，0 失敗、0 跳過。原始碼參考的建置仍有上游 NuGet dependency advisories。
+- 直接引用正式 Core DLL 的 Release 建置成功，0 warnings、0 errors。
 - 開音節、漢字 G2P、無聲調及聲調容錯、hint、官方 Factory 載入測試均保留。
 - 明確斷言 `你/nei5 → ね + い`、`光/gwong2 → ご + ん`；亦涵蓋 au、m/n/ng、p/t/k 及成音節鼻音。成音節 m/ng 仍只輸出一個 `ん`。
 - 一般 480 ticks：兩段位置為 0、360；加入 240 ticks 延長音符後為 0、600。30 ticks 音符為 0、20，2 ticks 音符為 0、1。0/1/負數長度無法安放雙段時安全失敗。

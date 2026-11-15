@@ -5,7 +5,8 @@ namespace Yue2Ja;
 // Basic tick placement only; not KOtoJA-style consonant/OTO timing.
 internal static class CantoneseTiming {
     // The mapper currently produces at most two segments. Reserve up to 120 ticks
-    // (at most one third of the note group) for the final, including extender notes.
+    // (normally at most one third of the group) for the final, including extenders.
+    // A two-tick group needs the minimum one tick per segment.
     public static Phonemizer.Result Place(IReadOnlyList<string> aliases, int duration) {
         int finalLength = Math.Max(1, Math.Min(120, duration / 3));
         return new() {
