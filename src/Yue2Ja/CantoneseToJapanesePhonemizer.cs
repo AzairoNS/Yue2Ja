@@ -1,9 +1,12 @@
+using System.Collections.Generic;
+using System.Linq;
 using OpenUtau.Api;
 using OpenUtau.Core.Ustx;
+using Pinyin;
 
 namespace Yue2Ja;
 
-[Phonemizer("Cantonese to Japanese Phonemizer", "YUE to JA", "Yue2Ja", language: "ZH-YUE")]
+[Phonemizer("Cantonese to Japanese Phonemizer", "YUEtoJA", "AzairoNS", language: "ZH-YUE")]
 public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
     private USinger? singer;
 
