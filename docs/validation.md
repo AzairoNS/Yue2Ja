@@ -1,36 +1,34 @@
-# v0.1.2 驗證記錄
+# v0.1.3 驗證記錄
 
-問題：`nei`、`gwong` 的 Parser 已有正確 Final，但舊映射器只回傳 CV，因而分別只輸出 `ね`、`ご`。
+使用者回報 PR #1 合併後複合音節無輸出；截圖只顯示首字「媽」的 `- ま`。前版的可重現限制是：連續音第一段缺少前母音查找、第二段只搜尋獨立 CV，缺少任一段便回傳空結果。截圖與該限制相符，但未取得使用者實際 oto.ini，不能聲稱已確認其全部 Alias。
 
-## 修改檔案
+## 修改清單
 
-- `src/Yue2Ja/BasicJapaneseMapper.cs`：CV 加可選 i/u、鼻音或塞音近似；不丟棄韻尾。
-- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`：逐段驗證 Alias，全部成功後回傳多個 phoneme。
-- `src/Yue2Ja/JapaneseAliasResolver.cs`：逐 index 使用屬性；句首 fallback 只供第一段使用。
-- `src/Yue2Ja/CantoneseTiming.cs`：韻尾放於音符組尾端，支援延長音符及短音符。
-- `src/Yue2Ja/Yue2Ja.csproj`：版本 0.1.2。
-- `tests/Yue2Ja.Tests/PhonemizerTests.cs`：完整序列、屬性、缺音與時間邊界測試。
-- `tests/Yue2Ja.Tests/ClassicSingerIntegrationTests.cs`：正式音源載入及多段輸出整合測試。
+- `src/Yue2Ja/JapaneseAliasResolver.cs`：非句首嘗試 context + CV、* CV、CV；回傳匹配的日文母音及缺音診斷。
+- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`：由相鄰前音符的最後一段建立 context，並傳遞到同音符內韻尾。
+- `src/Yue2Ja/CantoneseTiming.cs`：透過正式 Phoneme.error API 回傳缺音原因；原有分段時間保持不變。
+- `src/Yue2Ja/Yue2Ja.csproj`：版本 0.1.3。
+- `tests/Yue2Ja.Tests/PhonemizerTests.cs`：context、fallback 順序、覆寫屬性、錯誤結果及不誤用錯誤 context 的測試。
+- `tests/Yue2Ja.Tests/ClassicSingerIntegrationTests.cs`：完全沒有獨立 CV 的連續音／wildcard 磁碟音源與相連漢字音符測試。
 - `README.md`、`docs/compatibility.md`、`docs/validation.md`。
 
-未修改 OpenUtau 核心或其他 Phonemizer。
+基於 main `9f29a5c`，保留使用者最新的 eo→o 映射修改。未修改 OpenUtau 核心或其他 Phonemizer。
 
-## 測試證據
+## 驗證
 
-環境：Linux x64、.NET SDK 10.0.100、正式 OpenUtau Core commit `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`、csharp-pinyin 1.0.0。
+環境：Linux x64、.NET SDK 10.0.100、正式 OpenUtau Core `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`、csharp-pinyin 1.0.0。
 
-- Release 編譯與 xUnit：88 項通過，0 失敗、0 跳過。原始碼參考的建置仍有上游 NuGet dependency advisories。
-- 直接引用正式 Core DLL 的 Release 建置成功，0 warnings、0 errors。
-- 開音節、漢字 G2P、無聲調及聲調容錯、hint、官方 Factory 載入測試均保留。
-- 明確斷言 `你/nei5 → ね + い`、`光/gwong2 → ご + ん`；亦涵蓋 au、m/n/ng、p/t/k 及成音節鼻音。成音節 m/ng 仍只輸出一個 `ん`。
-- 一般 480 ticks：兩段位置為 0、360；加入 240 ticks 延長音符後為 0、600。30 ticks 音符為 0、20，2 ticks 音符為 0、1。0/1/負數長度無法安放雙段時安全失敗。
-- 每段分別套用 index 0/1 的 alternate、toneShift、voiceColor，檢查實際查找參數。
-- 缺少第二段時不回傳只有第一段的結果；第二段不得使用句首 `- い` 冒充音符內連接。
-- 正式 VoicebankLoader/ClassicSinger、不啟用 IsTest：磁碟 PCM WAV 與 oto.ini 同時驗證 `你/nei/nei5`、`光/gwong/gwong2` 的完整 Alias 序列及每段 WAV 存在。第一段 `ぞ` 有錄音但第二段 `く` 缺 WAV 時，`zoek3` 不會成功。
-- `git diff --check` 通過。
+- Release 編譯及 xUnit：98 項通過，0 失敗、0 跳過。原始碼參考仍有上游套件警告。
+- CV、句首 - CV、漢字／粵拼、複合音節、韻尾時間、缺 WAV、逐 index 覆寫及短音符回歸測試保留。
+- 正式 VoicebankLoader/ClassicSinger、不啟用 IsTest：只有 `- ま / a ね / e い / i ご / o ん`，完全沒有獨立 `ま/ね/い/ご/ん` 的磁碟音源，經 SetUp 與 Process 能為相連「媽、你、光」產生全部 5 個有效 Alias。
+- 另一組磁碟測試只有 `- ま / * ね / * い / * ご / * ん`，確認 wildcard fallback。
+- 每段皆驗證 error 為 null、TryGetMappedOto 成功、WAV 存在。CV fixture 仍通過，沒有為了 VCV 破壞 CV 音源。
+- context 來自最後一段的日文映射：maa→a、nei→i、gwong→n、syu→u、sik→u、jat→o；忽略實際 mapped alias 的音高／聲色後綴。
+- 正確 context 優先於 wildcard/CV，並遵守 index 1 的 alternate、toneShift、voiceColor。
+- 缺音回傳帶 Exception 的錯誤結果，指出 segment 2 及嘗試的 `e い, * い, い`。不會拿 `o い` 或句首 `- い` 假裝正確連接，也不會默默只輸出第一段。
 
 ## 限制
 
-未在 OpenUtau GUI 或使用者實際人聲音源上播放；整合測試使用合成 WAV fixture。m/n/ng 均使用 `ん`；p/t/k 為帶元音的 `ぷ/と/く` 近似。第二段需要可匹配的簡單 CV，不支援完整 VCV/CVVC 連接。
+未操作使用者 OpenUtau GUI 或實際人聲音源。測試音源使用合成 WAV fixture。仍須以使用者音源的 oto.ini／錯誤訊息確認是否採用本版支援的 Alias 格式。
 
-完整 Japanese Mapping Engine、KOtoJA 式依 OTO/毫秒調整的韻尾時間、YAML 自訂映射、多字歌詞拆分及跨音符連音優化仍未完成。
+保留既有基本近似：m/n/ng→ん；p/t/k→ぷ/と/く。完整日文映射、CVVC、音源特有的命名、精細 OTO/毫秒韻尾時間及 YAML 自訂映射仍未完成。

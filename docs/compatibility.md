@@ -44,3 +44,13 @@ Process 直接呼叫亦可轉換單個漢字，因此不依賴測試程式或宿
 phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO。基本時間位置使用音符組總長度、尾端最多 120 ticks，通常不超過總長度的三分之一，最少 1 tick（2 ticks 音符組各段佔 1 tick）。這不引入 Tempo/TimeAxis 或完整 KOtoJA 韻尾時間策略。
 
 此變更只推送至功能分支，經 PR 檢查，未直接更新 main。塞音近似與 VCV 限制見 README。
+
+## v0.1.3 連續音 Alias 與缺音診斷
+
+以合併 PR #1 並含使用者 eo→o 映射調整的 main `9f29a5c` 為基礎；保留該映射修改。前版只接受第二段的獨立 CV，一旦音源只有 `e い`、`o ん` 就會讓整個 Result 為空。相連音符的第一段也沒有 `a ね`、`i ご` 搜尋。
+
+本版從前一段「未加音高後綴的日文 CV」取得 a/i/u/e/o/n context，依序嘗試 context + CV、* CV、CV；句首維持 CV、- CV。跨音符的 context 由 prevNeighbour（含 phoneticHint 優先）解析與映射後的最後一段取得；音符內則沿用剛成功匹配段落的日文母音。
+
+缺音使用正式 API 的 `Phonemizer.Phoneme.error`，`UPart.SetPhonemizerResponse` 會傳遞到 `UPhoneme.ErrorException`。錯誤訊息列出輸入、段落、已嘗試的 Alias、查找用的音高與聲色；錯誤 phoneme 不代表成功的錄音 Alias。仍不會在缺少第二段時只回傳 CV。
+
+這是有限的 VCV 搜尋擴充；沒有變更韻尾時間算法、實作完整 CVVC 或處理所有音源的私有命名格式。

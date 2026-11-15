@@ -48,7 +48,49 @@ public class ClassicSingerIntegrationTests {
             }
             Assert.True(singer.TryGetMappedOto("ぞ", 60, "", out _));
             Assert.False(singer.TryGetMappedOto("く", 60, "", out _));
-            Assert.Empty(Process("zoek3").phonemes);
+            Assert.NotNull(Assert.Single(Process("zoek3").phonemes).error);
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void ContiguousHanziNotesWorkWithOnlyConnectedOrWildcardAliases(bool wildcard) {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-vcv-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try {
+            File.WriteAllText(Path.Combine(directory, "character.txt"), "name=VCV fixture\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            WritePcmFixture(Path.Combine(directory, "sample.wav"));
+            var aliases = wildcard ? new[] { "- ま", "* ね", "* い", "* ご", "* ん" }
+                : new[] { "- ま", "a ね", "e い", "i ご", "o ん" };
+            File.WriteAllLines(Path.Combine(directory, "oto.ini"),
+                aliases.Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));
+            var bank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
+            VoicebankLoader.LoadVoicebank(bank);
+            using var singer = new ClassicSinger(bank);
+            singer.EnsureLoaded();
+            Assert.True(singer.Loaded);
+            foreach (string cv in new[] { "ま", "ね", "い", "ご", "ん" })
+                Assert.False(singer.TryGetMappedOto(cv, 60, "", out _));
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var groups = new[] { "媽", "你", "光" }.Select((lyric, i) => new[] {
+                new Phonemizer.Note { lyric = lyric, tone = 60, position = i * 480, duration = 480 },
+            }).ToArray();
+            plugin.SetUp(groups, null!, null!);
+            var results = groups.Select((g, i) => plugin.Process(g, i == 0 ? null : groups[i - 1][0],
+                null, i == 0 ? null : groups[i - 1][0], null, i == 0 ? Array.Empty<Phonemizer.Note>() : groups[i - 1])).ToArray();
+            Assert.Equal(new[] { aliases[0] }, results[0].phonemes.Select(p => p.phoneme));
+            Assert.Equal(new[] { aliases[1], aliases[2] }, results[1].phonemes.Select(p => p.phoneme));
+            Assert.Equal(new[] { aliases[3], aliases[4] }, results[2].phonemes.Select(p => p.phoneme));
+            foreach (var phoneme in results.SelectMany(r => r.phonemes)) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
         } finally {
             Directory.Delete(directory, recursive: true);
         }

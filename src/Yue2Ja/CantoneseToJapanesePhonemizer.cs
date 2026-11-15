@@ -25,9 +25,20 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         if (segments.Count == 0 || duration < segments.Count || duration > int.MaxValue
             || notes.Any(n => n.duration <= 0)) return CantoneseTiming.Empty;
         var aliases = new string[segments.Count];
+        string? previousVowel = null;
+        if (prevNeighbour is { } previous) {
+            string previousInput = string.IsNullOrWhiteSpace(previous.phoneticHint) ? previous.lyric : previous.phoneticHint;
+            if (CantoneseG2p.TryParse(previousInput, out var previousSyllable)) {
+                string? lastCv = BasicJapaneseMapper.GetSegments(previousSyllable).LastOrDefault()?.FirstOrDefault();
+                if (lastCv is not null) previousVowel = JapaneseAliasResolver.GetEndingVowel(lastCv);
+            }
+        }
         for (int i = 0; i < segments.Count; i++) {
             if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i,
-                i == 0 && prevNeighbour is null, out aliases[i])) return CantoneseTiming.Empty;
+                i == 0 && prevNeighbour is null, previousVowel, out aliases[i], out var endingVowel, out var attempted)) {
+                return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment {i + 1}: no recording found. Tried {attempted}");
+            }
+            previousVowel = endingVowel;
         }
         return CantoneseTiming.Place(aliases, (int)duration);
     }
