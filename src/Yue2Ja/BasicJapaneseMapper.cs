@@ -7,6 +7,7 @@ internal static class BasicJapaneseMapper {
         ["m"] = new[] { "ま", "み", "む", "め", "も" },
         ["n"] = new[] { "な", "に", "ぬ", "ね", "の" },
         ["s"] = new[] { "さ", "し", "す", "せ", "そ" },
+        ["c"] = new[] { "ちゃ", "ち", "ちゅ", "ちぇ", "ちょ" },
         ["z"] = new[] { "ざ", "じ", "ず", "ぜ", "ぞ" },
         ["j"] = new[] { "や", "い", "ゆ", "いぇ", "よ" },
         ["g"] = new[] { "が", "ぎ", "ぐ", "げ", "ご" },
@@ -56,7 +57,7 @@ internal static class BasicJapaneseMapper {
         if (initial is "gw" or "kw") initial = initial[..1];
         if (!Rows.TryGetValue(initial, out var row)) yield break;
         string medial = medialOverride ?? syllable.Medial;
-        if (medial == "yu" && initial == "s") { yield return "しゅ"; yield break; }
+        if (medial == "yu" && initial == "s") { yield return "す"; yield break; }
         int vowel = medial switch {
             "aa" or "a" => 0, "i" => 1, "u" or "yu" => 2,
             "e" => 3, "o" or "oe" or "eo" => 4, _ => -1,

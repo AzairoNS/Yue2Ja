@@ -237,6 +237,34 @@ public class ClassicSingerIntegrationTests {
         });
     }
 
+    [Theory]
+    [InlineData("caa", "- ちゃ")]
+    [InlineData("ci", "- ち")]
+    [InlineData("cyu", "- ちゅ")]
+    [InlineData("ce", "- ちぇ")]
+    [InlineData("co", "- ちょ")]
+    [InlineData("茶", "- ちゃ")]
+    [InlineData("cit", "- ち|i t")]
+    [InlineData("cik", "- ちぇ|e い|i k")]
+    [InlineData("syu", "- す")]
+    [InlineData("syut", "- す|u t")]
+    [InlineData("syun", "- す|u ん")]
+    public void DiskBankUsesChaRowAndSuIncludingConnectedCodas(string lyric, string expectedAliases) {
+        var expected = expectedAliases.Split('|');
+        WithDiskBank(expected.Concat(new[] { "しゅ", "- しゅ" }), singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(expected, result.phonemes.Select(p => p.phoneme));
+            foreach (var phoneme in result.phonemes) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        });
+    }
+
     private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-restart-" + Guid.NewGuid().ToString("N"));
