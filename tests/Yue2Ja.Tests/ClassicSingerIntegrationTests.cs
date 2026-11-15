@@ -19,7 +19,7 @@ public class ClassicSingerIntegrationTests {
             // Valid PCM fixture: file presence is checked by VoicebankLoader (IsTest remains false).
             WritePcmFixture(Path.Combine(directory, "ma.wav"));
             File.WriteAllText(Path.Combine(directory, "oto.ini"),
-                $"ma.wav={alias},0,100,-400,50,20\nma.wav=ね,0,100,-400,50,20\nma.wav=い,0,100,-400,50,20\nma.wav=ご,0,100,-400,50,20\nma.wav=ん,0,100,-400,50,20\nma.wav=ぞ,0,100,-400,50,20\nmissing.wav=く,0,100,-400,50,20\n", new UTF8Encoding(false));
+                $"ma.wav={alias},0,100,-400,50,20\nma.wav=ね,0,100,-400,50,20\nma.wav=い,0,100,-400,50,20\nma.wav=ぐぉ,0,100,-400,50,20\nma.wav=ん,0,100,-400,50,20\nma.wav=ぞ,0,100,-400,50,20\nmissing.wav=く,0,100,-400,50,20\n", new UTF8Encoding(false));
             var voicebank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
             VoicebankLoader.LoadVoicebank(voicebank);
             using var singer = new ClassicSinger(voicebank);
@@ -38,7 +38,7 @@ public class ClassicSingerIntegrationTests {
             }
             foreach (string lyric in new[] { "你", "nei", "nei5", "光", "gwong", "gwong2" }) {
                 var result = Process(lyric).phonemes;
-                Assert.Equal(lyric is "你" or "nei" or "nei5" ? new[] { "ね", "い" } : new[] { "ご", "ん" },
+                Assert.Equal(lyric is "你" or "nei" or "nei5" ? new[] { "ね", "い" } : new[] { "ぐぉ", "ん" },
                     result.Select(p => p.phoneme));
                 Assert.Equal(new[] { 0, 360 }, result.Select(p => p.position));
                 foreach (var phoneme in result) {
@@ -64,8 +64,8 @@ public class ClassicSingerIntegrationTests {
             File.WriteAllText(Path.Combine(directory, "character.txt"), "name=VCV fixture\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
             WritePcmFixture(Path.Combine(directory, "sample.wav"));
-            var aliases = wildcard ? new[] { "- ま", "* ね", "* い", "* ご", "* ん" }
-                : new[] { "- ま", "a ね", "e い", "i ご", "o ん" };
+            var aliases = wildcard ? new[] { "- ま", "* ね", "* い", "* ぐぉ", "* ん" }
+                : new[] { "- ま", "a ね", "e い", "i ぐぉ", "o ん" };
             File.WriteAllLines(Path.Combine(directory, "oto.ini"),
                 aliases.Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));
             var bank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
@@ -73,7 +73,7 @@ public class ClassicSingerIntegrationTests {
             using var singer = new ClassicSinger(bank);
             singer.EnsureLoaded();
             Assert.True(singer.Loaded);
-            foreach (string cv in new[] { "ま", "ね", "い", "ご", "ん" })
+            foreach (string cv in new[] { "ま", "ね", "い", "ぐぉ", "ん" })
                 Assert.False(singer.TryGetMappedOto(cv, 60, "", out _));
             var plugin = new CantoneseToJapanesePhonemizer();
             plugin.SetSinger(singer);
@@ -189,6 +189,70 @@ public class ClassicSingerIntegrationTests {
                 Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
                 Assert.True(File.Exists(oto.File));
             }
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("sam")] [InlineData("sap")] [InlineData("jat")] [InlineData("sik")]
+    public void DiskVcCodaCanBeFollowedByStartOnlyRecording(string previousLyric) {
+        WithDiskBank(new[] { "- さ", "- や", "- せ", "e い", "a m", "a p", "a t", "i k", "- ま" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var previous = new Phonemizer.Note { lyric = previousLyric, tone = 60, duration = 480 };
+            var first = plugin.Process(new[] { previous }, null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.All(first.phonemes, p => Assert.Null(p.error));
+            Assert.True(first.phonemes.Length >= 2);
+            var next = plugin.Process(new[] { new Phonemizer.Note { lyric = "maa", tone = 60, duration = 480, position = 480 } },
+                previous, null, previous, null, new[] { previous });
+            Assert.Equal("- ま", Assert.Single(next.phonemes).phoneme);
+            Assert.Null(next.phonemes[0].error);
+        });
+    }
+
+    [Theory]
+    [InlineData("gwaa", "ぐ|u あ")]
+    [InlineData("gwi", "ぐ|u い")]
+    [InlineData("gwe", "ぐ|u え")]
+    [InlineData("gwong", "ぐ|u お|o ん")]
+    [InlineData("kwaa", "く|u あ")]
+    [InlineData("kwok", "く|u お|o k")]
+    [InlineData("gwik", "ぐ|u え|e い|i k")]
+    [InlineData("kwik", "く|u え|e い|i k")]
+    public void DiskBankWithoutNativeLabializedKanaUsesFullSplitSequence(string lyric, string expectedAliases) {
+        var expected = expectedAliases.Split('|');
+        WithDiskBank(expected.Concat(new[] { "が", "ぎ", "げ", "ご", "か", "き", "け", "こ" }), singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(expected, result.phonemes.Select(p => p.phoneme));
+            Assert.Equal(result.phonemes.Length, result.phonemes.Select(p => p.position).Distinct().Count());
+            foreach (var phoneme in result.phonemes) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        });
+    }
+
+    private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test) {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-restart-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try {
+            File.WriteAllText(Path.Combine(directory, "character.txt"), "name=restart and split fixture\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            WritePcmFixture(Path.Combine(directory, "sample.wav"));
+            File.WriteAllLines(Path.Combine(directory, "oto.ini"),
+                aliases.Distinct().Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));
+            var bank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
+            VoicebankLoader.LoadVoicebank(bank);
+            using var singer = new ClassicSinger(bank);
+            singer.EnsureLoaded();
+            Assert.True(singer.Loaded);
+            test(singer);
         } finally {
             Directory.Delete(directory, recursive: true);
         }

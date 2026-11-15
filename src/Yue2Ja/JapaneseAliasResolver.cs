@@ -7,7 +7,7 @@ namespace Yue2Ja;
 internal static class JapaneseAliasResolver {
     public static bool TryResolve(USinger singer, IEnumerable<string> candidates,
         Phonemizer.Note note, int index, bool phraseStart, string? previousVowel,
-        string? coda, JapaneseAliasSettings settings,
+        string? coda, JapaneseAliasSettings settings, bool restartAfterCoda,
         out string alias, out string? endingVowel, out string attempted) {
         var attributes = note.phonemeAttributes?.FirstOrDefault(a => a.index == index) ?? default;
         int tone = note.tone + (attributes.toneShift ?? 0);
@@ -24,7 +24,7 @@ internal static class JapaneseAliasResolver {
             }
         }
         foreach (string cv in candidates) {
-            foreach (string candidate in GetAliases(cv, phraseStart, previousVowel, settings)) {
+            foreach (string candidate in GetAliases(cv, phraseStart, previousVowel, settings, restartAfterCoda)) {
                 if (TryAlias(candidate, out alias)) {
                     endingVowel = GetEndingVowel(cv);
                     attempted = "";
@@ -56,10 +56,11 @@ internal static class JapaneseAliasResolver {
         }
     }
 
-    private static IEnumerable<string> GetAliases(string cv, bool phraseStart, string? previousVowel, JapaneseAliasSettings settings) {
-        if (phraseStart) {
+    private static IEnumerable<string> GetAliases(string cv, bool phraseStart, string? previousVowel, JapaneseAliasSettings settings, bool restartAfterCoda) {
+        if (phraseStart || restartAfterCoda) {
             yield return cv;
             yield return "-" + settings.VcvPad + cv;
+            if (restartAfterCoda) yield return "*" + settings.VcPad + cv;
         } else {
             if (previousVowel is not null) yield return previousVowel + settings.VcvPad + cv;
             yield return "*" + settings.VcPad + cv;

@@ -41,7 +41,7 @@ public class PhonemizerTests {
     [InlineData("媽", "ま", null)] [InlineData("妈", "ま", null)] [InlineData("嗎", "ま", null)]
     [InlineData("maa7", "ま", null)] [InlineData("sak2", "さ", "く")]
     [InlineData("nei5", "ね", "い")] [InlineData("你", "ね", "い")]
-    [InlineData("gwong2", "ご", "ん")] [InlineData("光", "ご", "ん")]
+    [InlineData("gwong2", "ぐぉ", "ん")] [InlineData("光", "ぐぉ", "ん")]
     [InlineData("syu1", "しゅ", null)] [InlineData("soeng2", "そ", "ん")]
     [InlineData("zoek3", "ぞ", "く")] [InlineData("sam1", "さ", "ん")]
     [InlineData("san1", "さ", "ん")] [InlineData("sang1", "さ", "ん")]
@@ -202,7 +202,7 @@ public class PhonemizerTests {
         var plugin = new CantoneseToJapanesePhonemizer();
         plugin.SetSinger(singer);
         var notes = new List<Phonemizer.Note> {
-            new() { lyric = "gwong", tone = 60, position = 100, duration = duration },
+            new() { lyric = "gong", tone = 60, position = 100, duration = duration },
         };
         if (extenderDuration > 0) notes.Add(new() { lyric = "+", tone = 60, duration = extenderDuration });
         var result = plugin.Process(notes.ToArray(), null, null, null, null, Array.Empty<Phonemizer.Note>());
@@ -225,7 +225,6 @@ public class PhonemizerTests {
     [Theory]
     [InlineData("maa", "a")] [InlineData("nei", "i")]
     [InlineData("gwong", "n")] [InlineData("syu", "u")]
-    [InlineData("sik", "u")] [InlineData("jat", "o")]
     public void PreviousNoteContextComesFromItsLastJapaneseSegment(string previous, string context) {
         var singer = new Singer();
         singer.Aliases[context + " ね"] = context + " ねC4";
@@ -390,7 +389,7 @@ public class PhonemizerTests {
     [InlineData("gwong", "ぐぉ", "ご", "ん")]
     [InlineData("kwaa", "くぁ", "か", null)]
     [InlineData("kwok", "くぉ", "こ", "o k")]
-    public void LabializedOnsetPrecedesPlainRowAndFallsBackOnlyWhenMissing(string lyric,
+    public void LabializedOnsetPrecedesSplitOnsetAndNeverUsesPlainRow(string lyric,
         string preferred, string fallback, string? final) {
         var singer = new Singer();
         singer.Aliases["- " + preferred] = "- " + preferred + "C4";
@@ -403,8 +402,14 @@ public class PhonemizerTests {
         Assert.All(result, p => Assert.Null(p.error));
         Assert.DoesNotContain(singer.Requests, r => r.Alias == fallback);
         singer.Aliases.Remove("- " + preferred);
+        string baseCv = preferred[..1] == "ぐ" ? "ぐ" : "く";
+        string vowel = preferred[^1] switch { 'ぁ' => "あ", 'ぃ' => "い", 'ぇ' => "え", _ => "お" };
+        singer.Aliases[baseCv] = baseCv;
+        singer.Aliases[vowel] = vowel;
         result = Run(plugin, lyric).phonemes;
-        Assert.Equal(fallback + "C4", result[0].phoneme);
+        var expected = final is null ? new[] { baseCv, vowel } : new[] { baseCv, vowel, final };
+        Assert.Equal(expected, result.Select(p => p.phoneme));
+        Assert.DoesNotContain(singer.Requests, r => r.Alias == fallback);
         Assert.All(result, p => Assert.Null(p.error));
     }
 
@@ -492,8 +497,87 @@ public class PhonemizerTests {
         var result = plugin.Process(new[] { new Phonemizer.Note { lyric = "nei", tone = 60, duration = 480 } },
             previous, null, previous, null, Array.Empty<Phonemizer.Note>());
         Assert.Equal(new[] { "* ね", "e い" }, result.phonemes.Select(p => p.phoneme));
-        Assert.Contains(("i k2", 72, ""), singer.Requests);
         Assert.DoesNotContain(singer.Requests, r => r.Alias is "u ね" or "e k2");
+    }
+
+    [Theory]
+    [InlineData("sam", "ま")] [InlineData("sam", "- ま")]
+    [InlineData("sap", "ま")] [InlineData("sap", "- ま")]
+    [InlineData("jat", "ま")] [InlineData("jat", "- ま")]
+    [InlineData("sik", "ま")] [InlineData("sik", "- ま")]
+    public void ClosedCodaRestartsFollowingWordBeforeConnectedAliases(string previousLyric, string restart) {
+        var singer = new Singer();
+        foreach (string alias in new[] { restart, "n ま", "u ま", "o ま", "* ま" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = previousLyric, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { new Phonemizer.Note { lyric = "maa", duration = 480, tone = 60 } },
+            previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+        Assert.Equal(restart, Assert.Single(result.phonemes).phoneme);
+        Assert.Null(result.phonemes[0].error);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias is "n ま" or "u ま" or "o ま" or "* ま");
+    }
+
+    [Theory]
+    [InlineData("sam")] [InlineData("sap")] [InlineData("jat")] [InlineData("sik")]
+    public void ClosedCodaRestartStillHonorsHintAndAttributes(string previousHint) {
+        var singer = new Singer();
+        singer.Aliases["- ね2"] = "- ね2_softC5";
+        singer.Aliases["e い"] = "e い";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", phoneticHint = previousHint };
+        var note = new Phonemizer.Note { lyric = "你", duration = 480, tone = 60,
+            phonemeAttributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, alternate = 2, toneShift = 12, voiceColor = "soft" } } };
+        var result = plugin.Process(new[] { note }, previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+        Assert.Equal(new[] { "- ね2_softC5", "e い" }, result.phonemes.Select(p => p.phoneme));
+        Assert.Contains(("- ね2", 72, "soft"), singer.Requests);
+    }
+
+    [Theory]
+    [InlineData(480, 0, 120, 240, 360)]
+    [InlineData(240, 0, 60, 120, 180)]
+    [InlineData(4, 0, 1, 2, 3)]
+    [InlineData(480, 240, 360, 480, 600)]
+    public void SplitOnsetPlusSpecialRimeHasFourDistinctSegments(int duration, int extenderDuration,
+        int vowelPosition, int glidePosition, int codaPosition) {
+        var singer = new Singer();
+        foreach (string alias in new[] { "ぐ", "u え", "e い", "i k" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var notes = new List<Phonemizer.Note> { new() { lyric = "gwik", duration = duration, tone = 60 } };
+        if (extenderDuration > 0) notes.Add(new() { lyric = "+", duration = extenderDuration, tone = 60 });
+        var result = plugin.Process(notes.ToArray(), null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes;
+        Assert.Equal(new[] { "ぐ", "u え", "e い", "i k" }, result.Select(p => p.phoneme));
+        Assert.Equal(new[] { 0, vowelPosition, glidePosition, codaPosition }, result.Select(p => p.position));
+        Assert.Equal(new[] { 0, 1, 2, 3 }, result.Select(p => p.index!.Value));
+        Assert.All(result, p => Assert.Null(p.error));
+    }
+
+    [Fact]
+    public void SplitOnsetUsesActualTailIndexAndDoesNotDropMissingVowel() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "く", "u え", "e い", "i k3" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var attributes = new[] { new Phonemizer.PhonemeAttributes { index = 3, alternate = 3, toneShift = 12 } };
+        Assert.Equal(new[] { "く", "u え", "e い", "i k3" }, Run(plugin, "kwik", attributes).phonemes.Select(p => p.phoneme));
+        Assert.Contains(("i k3", 72, ""), singer.Requests);
+        singer.Aliases.Remove("u え");
+        var failed = Assert.Single(Run(plugin, "kwik", attributes).phonemes);
+        Assert.NotNull(failed.error);
+        Assert.Contains("segment 2", failed.error.Message);
+    }
+
+    [Fact]
+    public void NativeOnsetIsNotReplacedWhenOnlyItsTailRecordingIsMissing() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "ぐぉ", "ぐ", "u お" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var failed = Assert.Single(Run(plugin, "gwong").phonemes);
+        Assert.NotNull(failed.error);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias is "ぐ" or "u お");
     }
 
 }

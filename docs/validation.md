@@ -1,34 +1,34 @@
-# v0.1.5 驗證記錄
+# v0.1.6 驗證記錄
 
-基於 main `07f0654`（PR #3 合併）。目標：gw/kw 拗音錄音優先、ik/ing/uk/ung 三段輸出。保留 eo→お 與 m/p/t/k 的 CVVC 優先。
+基於 main `7977a2a`（PR #4 已合併）。修正 m/p/t/k 後字無法重新起音；gw/kw 拗音缺音時改為 ぐ/く + 母音，不再使用が／か行。
 
-## 修改檔案
+## 修改清單
 
-- `src/Yue2Ja/BasicJapaneseMapper.cs`：拗音候選優先；四組韻母展開為三段，聲母保留在第一段。
-- `src/Yue2Ja/JapaneseAliasResolver.cs`：支援小假名母音 context。
-- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`：CVVC 只在最後一段查找；按實際最後 index 重建前音符韻尾。
-- `src/Yue2Ja/CantoneseTiming.cs`：三段位置不重疊；保留兩段位置。
-- `src/Yue2Ja/Yue2Ja.csproj`：版本 0.1.5。
+- `src/Yue2Ja/BasicJapaneseMapper.cs`：首選拗音與拆分方案；保留其餘韻尾／滑音。
+- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`：依前字韻尾決定重新起音；先驗證首段以選擇完整方案，再逐段查找。
+- `src/Yue2Ja/JapaneseAliasResolver.cs`：重新起音的 CV、- CV、* CV 優先序。
+- `src/Yue2Ja/CantoneseTiming.cs`：最多四段的安全時間位置。
+- `src/Yue2Ja/Yue2Ja.csproj`：版本 0.1.6。
 - `tests/Yue2Ja.Tests/PhonemizerTests.cs`、`tests/Yue2Ja.Tests/ClassicSingerIntegrationTests.cs`。
 - `README.md`、`docs/compatibility.md`、`docs/validation.md`。
 
-未修改 Parser、G2P、OpenUtau 核心或其他 Phonemizer。
+未修改 Parser、G2P、presamp 設定讀取、OpenUtau 核心或其他 Phonemizer。eo→お 保留。
 
-## 驗證結果
+## 結果
 
 環境：Linux x64、.NET SDK 10.0.100、正式 OpenUtau Core `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`、csharp-pinyin 1.0.0。
 
-- Release 編譯與 xUnit：158 項通過，0 失敗、0 跳過。原始碼參考仍有上游套件警告。
+- Release 編譯與 xUnit：186 項通過，0 失敗、0 跳過。原始碼參考仍有上游套件警告。
 - 直接引用正式 Core DLL 的 Release 建置成功，0 warnings、0 errors。
-- gw/kw 同時有拗音句首錄音及普通 CV 時選拗音，移除拗音錄音後才回退が／か行。涵蓋 gwaa、gwi、gwe、gwong、kwaa、kwok；kwik/gwik 與三段韻母的組合亦通過。
-- 明確斷言 sik→せ + e い + i k、sing→せ + e い + i ん、suk→そ + o う + u k、sung→そ + o う + u ん；亦覆蓋漢字「色」「星」。
-- 第三段 CVVC 使用 index 2 的 alternate/toneShift/voiceColor；中間滑音使用 index 1，不提前查找 e k。
-- 三段位置：480 ticks 為 0/240/360，30 ticks 為 0/10/20，3 ticks 為 0/1/2。2 ticks 無法安放三段時安全失敗。
-- 中間滑音缺錄音時回報 segment 2 錯誤，不跳過滑音或只輸出第一段。
-- 正式 VoicebankLoader/ClassicSinger 磁碟音源、不啟用 IsTest：四韻母及 gwik/kwik，只有句首 CV、連接滑音和 VC/VCV 韻尾的音源可輸出全部三段。每段都通過 TryGetMappedOto 並驗證 WAV 存在。
-- 前音符 sik 的真正 VC 韻尾以 index 2 與 i context 重建，後音符不誤用 fallback く 的 u。
-- 既有兩段 CVVC 的 k 案例以 sak 驗證；保留 CV、VCV、wildcard、presamp pads、G2P、聲調、缺 WAV 及延長音符回歸。
+- sam/sap/jat/sik 後接 maa：不使用誤導的 n/u/o 連接，而優先匹配現有 CV 或 - CV；保留 * CV 最後 fallback。
+- 前字 phoneticHint 可決定閉音節，後字仍使用 index 0 的 alternate/toneShift/voiceColor。
+- gw/kw 首選拗音存在時不查拆分；移除拗音後輸出 ぐ/く + あ/い/え/お，即使が／か行錄音存在也不採用。
+- 正式 VoicebankLoader/ClassicSinger、不啟用 IsTest：四種 VC 收尾後接只有 - ま 的音源，能輸出下一字；gw/kw 拆分案例 gwaa/gwi/gwe/gwong/kwaa/kwok/gwik/kwik 逐一驗證完整 Alias、WAV 存在及不同時間位置。
+- gwik 四段為 ぐ + u え + e い + i k；kwik 為 く + u え + e い + i k。最終 VC 的覆寫移至 index 3。
+- 四段時間：480 ticks 為 0/120/240/360；240 ticks 為 0/60/120/180；4 ticks 為 0/1/2/3；480 + 240 ticks 延長組為 0/360/480/600。
+- 拆分母音缺音會回報 segment 2；拗音本身可用但尾段缺音時，不藉拆分掩蓋錯誤。
+- 原有普通 CV/VCV、四韻尾 VC 優先、特殊韻母、presamp、漢字、聲調及缺 WAV 測試保留；原が／か行 fallback 與閉音節連接的測試依新需求更新。
 
 ## 限制
 
-未在使用者實際音源或 GUI 中播放；音源 fixture 使用合成 WAV。未提供完整日文映射、CVVC 時間算法或私有 Alias 規則。原粵拼合法組合表不變，並非所有可寫出的 gw/kw + 母音拼寫都被接受。
+未使用實際人聲音源或 GUI 播放；磁碟音源使用合成 WAV。重新起音以原始粵拼韻尾判定，不論前字選 VC 或日文 fallback 都重啟；成音節 m 的 Final 為空，不屬於韻尾 m。完整日文映射、CVVC 時間算法、音源私有命名及 YAML 規則仍未完成。

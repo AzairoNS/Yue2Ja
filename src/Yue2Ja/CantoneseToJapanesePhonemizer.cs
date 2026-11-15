@@ -25,31 +25,44 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         var note = notes[0];
         string input = string.IsNullOrWhiteSpace(note.phoneticHint) ? note.lyric : note.phoneticHint;
         if (!CantoneseG2p.TryParse(input, out var syllable)) return CantoneseTiming.Empty;
-        var segments = BasicJapaneseMapper.GetSegments(syllable);
         long duration = notes.Sum(n => (long)n.duration);
-        if (segments.Count == 0 || duration < segments.Count || duration > int.MaxValue
-            || notes.Any(n => n.duration <= 0)) return CantoneseTiming.Empty;
-        var aliases = new string[segments.Count];
+        if (duration <= 0 || duration > int.MaxValue || notes.Any(n => n.duration <= 0)) return CantoneseTiming.Empty;
+        bool restartAfterCoda = false;
         string? previousVowel = null;
         if (prevNeighbour is { } previous) {
             string previousInput = string.IsNullOrWhiteSpace(previous.phoneticHint) ? previous.lyric : previous.phoneticHint;
             if (CantoneseG2p.TryParse(previousInput, out var previousSyllable)) {
-                var previousSegments = BasicJapaneseMapper.GetSegments(previousSyllable);
-                string? lastCv = previousSegments.LastOrDefault()?.FirstOrDefault();
-                if (lastCv is not null) previousVowel = JapaneseAliasResolver.GetEndingVowel(lastCv);
-                if (previousSegments.Count >= 2 && (previousSyllable.Final is "m" or "p" or "t" or "k")) {
-                    string? nucleusVowel = JapaneseAliasResolver.GetEndingVowel(previousSegments[^2][0]);
-                    // Reconstruct the previous tail's actual choice, not its vowel-bearing fallback.
-                    if (JapaneseAliasResolver.TryResolve(singer, previousSegments[^1], previous, previousSegments.Count - 1, false,
-                        nucleusVowel, previousSyllable.Final, aliasSettings, out _, out var actualEnding, out _))
-                        previousVowel = actualEnding;
+                restartAfterCoda = previousSyllable.Final is "m" or "p" or "t" or "k";
+                if (!restartAfterCoda) {
+                    string? lastCv = BasicJapaneseMapper.GetSegments(previousSyllable).LastOrDefault()?.FirstOrDefault();
+                    if (lastCv is not null) previousVowel = JapaneseAliasResolver.GetEndingVowel(lastCv);
                 }
             }
         }
-        for (int i = 0; i < segments.Count; i++) {
-            if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i,
-                i == 0 && prevNeighbour is null, previousVowel, i == segments.Count - 1 ? syllable.Final : null,
-                aliasSettings, out aliases[i], out var endingVowel, out var attempted)) {
+        var segments = BasicJapaneseMapper.GetSegments(syllable);
+        if (segments.Count == 0 || duration < segments.Count) return CantoneseTiming.Empty;
+        // Only missing the combined onset triggers splitting. A later missing alias
+        // must remain an error instead of silently replacing a valid combined onset.
+        bool foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
+            prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
+            out var firstAlias, out var firstEnding, out var attempted);
+        if (!foundFirst && BasicJapaneseMapper.CanSplitLabialized(syllable)) {
+            string preferredAttempts = attempted;
+            segments = BasicJapaneseMapper.GetSegments(syllable, splitLabialized: true);
+            if (duration < segments.Count) return CantoneseTiming.Failure($"Yue2Ja: '{input}' is too short for its split onset.");
+            foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
+                prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
+                out firstAlias, out firstEnding, out attempted);
+            attempted = preferredAttempts + "; split onset: " + attempted;
+        }
+        if (!foundFirst) return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment 1: no recording found. Tried {attempted}");
+        var aliases = new string[segments.Count];
+        aliases[0] = firstAlias;
+        previousVowel = firstEnding;
+        for (int i = 1; i < segments.Count; i++) {
+            if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i, false, previousVowel,
+                i == segments.Count - 1 ? syllable.Final : null, aliasSettings, false,
+                out aliases[i], out var endingVowel, out attempted)) {
                 return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment {i + 1}: no recording found. Tried {attempted}");
             }
             previousVowel = endingVowel;
