@@ -20,7 +20,15 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         var note = notes[0];
         string input = string.IsNullOrWhiteSpace(note.phoneticHint) ? note.lyric : note.phoneticHint;
         if (!CantoneseG2p.TryParse(input, out var syllable)) return CantoneseTiming.Empty;
-        return JapaneseAliasResolver.TryResolve(singer, BasicJapaneseMapper.GetCandidates(syllable), note, prevNeighbour is null, out var alias)
-            ? CantoneseTiming.AtNoteStart(alias) : CantoneseTiming.Empty;
+        var segments = BasicJapaneseMapper.GetSegments(syllable);
+        long duration = notes.Sum(n => (long)n.duration);
+        if (segments.Count == 0 || duration < segments.Count || duration > int.MaxValue
+            || notes.Any(n => n.duration <= 0)) return CantoneseTiming.Empty;
+        var aliases = new string[segments.Count];
+        for (int i = 0; i < segments.Count; i++) {
+            if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i,
+                i == 0 && prevNeighbour is null, out aliases[i])) return CantoneseTiming.Empty;
+        }
+        return CantoneseTiming.Place(aliases, (int)duration);
     }
 }
