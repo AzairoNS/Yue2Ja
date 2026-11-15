@@ -14,7 +14,10 @@ internal static class BasicJapaneseMapper {
     };
 
     public static IReadOnlyList<string[]> GetSegments(CantoneseSyllable syllable) {
-        var cv = GetCvCandidates(syllable).ToArray();
+        string? splitNucleus = syllable.Rime switch {
+            "ik" or "ing" => "e", "uk" or "ung" => "o", _ => null,
+        };
+        var cv = GetCvCandidates(syllable, splitNucleus).ToArray();
         if (cv.Length == 0) return Array.Empty<string[]>();
         if (syllable.Final.Length == 0) return new[] { cv };
         string? final = syllable.Final switch {
@@ -22,19 +25,32 @@ internal static class BasicJapaneseMapper {
             "p" => "ぷ", "t" => "と", "k" => "く", _ => null,
         };
         // Never silently drop an unsupported final.
-        return final is null ? Array.Empty<string[]>() : new[] { cv, new[] { final } };
+        if (final is null) return Array.Empty<string[]>();
+        if (splitNucleus is not null) {
+            string glide = splitNucleus == "e" ? "い" : "う";
+            return new[] { cv, new[] { glide }, new[] { final } };
+        }
+        return new[] { cv, new[] { final } };
     }
 
-    private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable) {
+    private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable, string? medialOverride = null) {
         if (syllable.IsSyllabicNasal) { yield return "ん"; yield break; }
         string initial = syllable.Initial;
         if (initial is "gw" or "kw") initial = initial[..1];
         if (!Rows.TryGetValue(initial, out var row)) yield break;
-        if (syllable.Medial == "yu" && initial == "s") { yield return "しゅ"; yield break; }
-        int vowel = syllable.Medial switch {
+        string medial = medialOverride ?? syllable.Medial;
+        if (medial == "yu" && initial == "s") { yield return "しゅ"; yield break; }
+        int vowel = medial switch {
             "aa" or "a" => 0, "i" => 1, "u" or "yu" => 2,
             "e" => 3, "o" or "oe" or "eo" => 4, _ => -1,
         };
-        if (vowel >= 0) yield return row[vowel];
+        if (vowel < 0) yield break;
+        if (syllable.Initial is "gw" or "kw") {
+            string[] preferred = syllable.Initial == "gw"
+                ? new[] { "ぐぁ", "ぐぃ", "ぐ", "ぐぇ", "ぐぉ" }
+                : new[] { "くぁ", "くぃ", "く", "くぇ", "くぉ" };
+            if (preferred[vowel] != row[vowel]) yield return preferred[vowel];
+        }
+        yield return row[vowel];
     }
 }

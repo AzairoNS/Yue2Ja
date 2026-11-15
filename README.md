@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.4
+# CantoneseToJapanesePhonemizer v0.1.5
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -47,7 +47,7 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 3. 選擇有 `ま` CV 錄音的日文音源，分別輸入 `媽`、`maa`、`maa1`，應輸出音源實際的 mapped alias（例如 `ま` 或 `まC4`）。
 4. 換用沒有對應錄音的音源，應沒有成功的 phoneme；缺 Alias 時回傳帶 `Phoneme.error` 的錯誤結果，訊息包含失敗段落及查找過的 Alias，不冒充成功。
 
-句首先搜尋平假名 CV，再嘗試 `- CV`（例如 `- ま`）。相連音符及同一音符內的韻尾，依序搜尋「前段日文母音 + CV」、`* CV`、簡單 CV。例如相連的「媽、你、光」可匹配 `- ま`、`a ね + e い`、`i ご + o ん`。這是基本 VCV Alias 搜尋，未包含完整 CVVC 或音源特有的符號規則。
+句首先搜尋平假名 CV，再嘗試 `- CV`（例如 `- ま`）。相連音符及同一音符內的韻尾，依序搜尋「前段日文母音 + CV」、`* CV`、簡單 CV。例如相連的「媽、你、光」可匹配 `- ま`、`a ね + e い`、`i ぐぉ + o ん`（缺拗音時回退 `i ご + o ん`）。這是基本 VCV Alias 搜尋，未包含完整 CVVC 或音源特有的符號規則。
 
 如果仍然沒有輸出，請先確認選中更新後的 `YUEtoJA`，以及音源的 oto.ini 有對應 Alias/WAV。若顯示 error，可查看錯誤訊息中的段落、Alias、tone、color。`maa1` 中的 1 不會改變音符音高或查找的 Alias；詞彙聲調不影響發音成敗。
 
@@ -56,9 +56,9 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 - `CantoneseSyllable`：Initial（聲母）、Medial（韻核）、Final（韻尾）、Tone 與原始粵拼。`nei5` 為 `n/e/i/5`；`syu1` 為 `s/yu/空/1`；`ng5` 為 `空/ng/空/5`。
 - `CantoneseJyutpingParser`：單音節解析，合法聲母／韻母組合表，成音節鼻音 `m`、`ng`。保留原輸入；比較時接受 ASCII 大小寫與首尾空白。聲調可省略，亦可有單個 0–9 後綴；0／省略表示未指定，7/8/9 正規化為 1/3/6。不以詞彙聲調或入聲聲調組合拒絕發音。仍拒絕多音節、非法聲母／韻母及多個數字後綴。
 - `CantoneseG2p`：使用 `using Pinyin;` 與 `Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, ...)`。SetUp 批次轉換單字漢字，Process 亦支援獨立漢字呼叫；保留音符欄位及 hint 優先權。不自動選擇多字歌詞的第一個音節。
-- `BasicJapaneseMapper`：將音節映射為 CV 加可選韻尾，保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
+- `BasicJapaneseMapper`：將音節映射為 CV 加可選滑音及韻尾（最多三段），保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
 - `JapaneseAliasResolver`：集中使用 `TryGetMappedOto()`，分別支援每個 phoneme index 的 alternate、voiceColor、toneShift；只回傳確認存在的 `oto.Alias`。
-- `CantoneseTiming`：CV 放於相對 tick 0；韻尾使用整個音符組（包括延長音符）末端最多 120 ticks，通常不超過總長度的三分之一，最少保留 1 tick（2 ticks 組各段佔 1 tick）。至少需有 2 ticks 才能安放兩段；更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
+- `CantoneseTiming`：CV 放於相對 tick 0；每個後續段保留最多 120 ticks，通常不超過整個音符組（包括延長音符）長度的三分之一，最少 1 tick。480 ticks 的三段位置為 0、240、360；三段至少需 3 ticks。更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
 - `CantoneseToJapanesePhonemizer`：管理 singer 並串接各模組，以 `Process()` 直接產生 OpenUtau Result。
 
 複合音節現在會輸出多個 Alias，而不是只輸出第一段：
@@ -66,11 +66,17 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 | 輸入 | 日文近似 Alias |
 | --- | --- |
 | `你` / `nei` | `ね` + `い` |
-| `光` / `gwong` | `ご` + `ん` |
+| `光` / `gwong` | 優先 `ぐぉ` + `ん`，缺拗音時回退 `ご` + `ん` |
 | `sau` | `さ` + `う` |
 | `sam` | `さ` + 優先 `a m`，無錄音時回退 `a ん`／`* ん`／`ん` |
 | `san` / `sang` | `さ` + `ん`（或相應連續音 Alias） |
-| `sap` / `jat` / `sik` | 優先 `さ + a p`／`や + a t`／`し + i k`，再回退日文 `ぷ`／`と`／`く` 的 VCV／CV |
+| `sap` / `jat` | 優先 `さ + a p`／`や + a t`，再回退日文 `ぷ`／`と` 的 VCV／CV |
+| `sik` / `sing` | `せ + い + i k`／`せ + い + ん` |
+| `suk` / `sung` | `そ + う + u k`／`そ + う + ん` |
+
+gw/kw 第一段依母音優先嘗試 `ぐぁ／ぐぃ／ぐぇ／ぐぉ`、`くぁ／くぃ／くぇ／くぉ`；同一拗音的 CV、句首／連續音候選都找不到後，才回退が／か行。輸入仍受既有合法粵拼組合表驗證，沒有新增不合法的拼寫。
+
+-ik/-ing 的韻核映射為 e + i，-uk/-ung 映射為 o + u；聲母接於 e/o 上，例如 sik→せ + い + k。三段的 index 分別為 0、1、2，各自套用覆寫；末段 k 繼續優先找 `i k`／`u k`，不存在才使用 `i く`／`u く`、`* く` 或 `く`。VCV 音源的完整例子為 `せ + e い + i k`。
 
 每一段都必須有錄音並通過 `TryGetMappedOto()`；缺少任何一段會回傳錯誤結果，不退回只有 CV 的不完整發音。韻尾 m/p/t/k 優先依官方 JapanesePresampPhonemizer 的 VC 組合方式查找「母音 + VCPAD + 原始韻尾子音」。找不到才嘗試原有的 VCV → * CV → CV。n/ng 仍近似 `ん`；m 缺 VC 時亦回退 `ん`，p/t/k 缺 VC 時才使用帶日文元音的 `ぷ`／`と`／`く` 近似。句首 `- CV` fallback 只適用於第一段。第二段亦可使用相連母音的 Alias（`e い`、`o ん`）或 `* CV`。母音 context 來自日文映射結果，不會把 OTO 的音高／聲色後綴誤當母音。
 

@@ -37,10 +37,10 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
                 var previousSegments = BasicJapaneseMapper.GetSegments(previousSyllable);
                 string? lastCv = previousSegments.LastOrDefault()?.FirstOrDefault();
                 if (lastCv is not null) previousVowel = JapaneseAliasResolver.GetEndingVowel(lastCv);
-                if (previousSegments.Count == 2 && (previousSyllable.Final is "m" or "p" or "t" or "k")) {
-                    string? nucleusVowel = JapaneseAliasResolver.GetEndingVowel(previousSegments[0][0]);
+                if (previousSegments.Count >= 2 && (previousSyllable.Final is "m" or "p" or "t" or "k")) {
+                    string? nucleusVowel = JapaneseAliasResolver.GetEndingVowel(previousSegments[^2][0]);
                     // Reconstruct the previous tail's actual choice, not its vowel-bearing fallback.
-                    if (JapaneseAliasResolver.TryResolve(singer, previousSegments[1], previous, 1, false,
+                    if (JapaneseAliasResolver.TryResolve(singer, previousSegments[^1], previous, previousSegments.Count - 1, false,
                         nucleusVowel, previousSyllable.Final, aliasSettings, out _, out var actualEnding, out _))
                         previousVowel = actualEnding;
                 }
@@ -48,7 +48,7 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         }
         for (int i = 0; i < segments.Count; i++) {
             if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i,
-                i == 0 && prevNeighbour is null, previousVowel, i == 1 ? syllable.Final : null,
+                i == 0 && prevNeighbour is null, previousVowel, i == segments.Count - 1 ? syllable.Final : null,
                 aliasSettings, out aliases[i], out var endingVowel, out var attempted)) {
                 return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment {i + 1}: no recording found. Tried {attempted}");
             }

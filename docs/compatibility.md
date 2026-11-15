@@ -62,3 +62,13 @@ phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO�
 新增 JapaneseAliasSettings，使用真正 Core DLL 中的 `Classic.Presamp` 讀取 VCPAD/VCVPAD；無 presamp.ini 時採官方預設空格。這只使用其分隔符，不移植完整 presamp engine。SetSinger 每次重設音源設定，不新增 watcher 或更改核心。
 
 此變更沒有修改 BasicJapaneseMapper.cs，保留 eo→お。m/n/ng 的成音節鼻音及 n/ng/i/u 韻尾不會誤觸 m/p/t/k 的優先 VC 查找。VC stop 不產生元音，重建相鄰前音符 context 時會依其實際 VC／fallback 選擇處理。
+
+## v0.1.5：gw/kw 優先與四組韻母展開
+
+基於 main `07f0654`（PR #3 已合併）。gw/kw 的候選列表先放對應母音的拗音，再放原が／か行；AliasResolver 會先窮盡第一候選的各種形式才進入下一候選。新增小假名ぁ/ぃ/ぅ/ぉ的母音辨認，確保拗音後的韻尾仍使用正確 context。
+
+不更動 Parser 的 IMF 與原始粵拼：僅映射層將 ik/ing 轉成 e + i + k/ng、uk/ung 轉成 o + u + k/ng。GetSegments 因而可回傳三段。Process 只把原始韻尾傳給最後一段；前音符 context 重建使用倒數第二段的母音與最後一段 index，因此不會把 CVVC 提早插在中間滑音。
+
+CantoneseTiming 支援三段的不同位置，保留舊兩段結果。每個尾段的預留量為 max(1, min(120, duration/3))；三段於 480 ticks 為 0、240、360，3 ticks 為 0、1、2。不是完整 OTO 時間算法。
+
+BasicJapaneseMapper 既有 eo→お 保持不變。沒有擴大合法粵拼聲母／韻母表；未收錄的借詞拼寫仍安全失敗。
