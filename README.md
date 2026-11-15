@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.3
+# CantoneseToJapanesePhonemizer v0.1.4
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -68,10 +68,15 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 | `你` / `nei` | `ね` + `い` |
 | `光` / `gwong` | `ご` + `ん` |
 | `sau` | `さ` + `う` |
-| `sam` / `san` / `sang` | `さ` + `ん` |
-| `sap` / `jat` / `sik` | `さ` + `ぷ` / `や` + `と` / `し` + `く` |
+| `sam` | `さ` + 優先 `a m`，無錄音時回退 `a ん`／`* ん`／`ん` |
+| `san` / `sang` | `さ` + `ん`（或相應連續音 Alias） |
+| `sap` / `jat` / `sik` | 優先 `さ + a p`／`や + a t`／`し + i k`，再回退日文 `ぷ`／`と`／`く` 的 VCV／CV |
 
-每一段都必須有錄音並通過 `TryGetMappedOto()`；缺少任何一段會回傳錯誤結果，不退回只有 CV 的不完整發音。韻尾 m/n/ng 暫時都近似為 `ん`；p/t/k 使用 `ぷ`／`と`／`く`，會加入日文元音，並非粵語不除阻塞音。句首 `- CV` fallback 只適用於第一段。第二段亦可使用相連母音的 Alias（`e い`、`o ん`）或 `* CV`。母音 context 來自日文映射結果，不會把 OTO 的音高／聲色後綴誤當母音。
+每一段都必須有錄音並通過 `TryGetMappedOto()`；缺少任何一段會回傳錯誤結果，不退回只有 CV 的不完整發音。韻尾 m/p/t/k 優先依官方 JapanesePresampPhonemizer 的 VC 組合方式查找「母音 + VCPAD + 原始韻尾子音」。找不到才嘗試原有的 VCV → * CV → CV。n/ng 仍近似 `ん`；m 缺 VC 時亦回退 `ん`，p/t/k 缺 VC 時才使用帶日文元音的 `ぷ`／`と`／`く` 近似。句首 `- CV` fallback 只適用於第一段。第二段亦可使用相連母音的 Alias（`e い`、`o ん`）或 `* CV`。母音 context 來自日文映射結果，不會把 OTO 的音高／聲色後綴誤當母音。
+
+`presamp.ini` 的 `VCPAD`、`VCVPAD` 由官方 `Classic.Presamp` 解析器讀取，缺檔時均預設空格。例如 VCPAD=_ 時，`sap` 的首選韻尾為 `a_p`。換音源時重讀設定並重設分隔符；修改設定後需重新載入音源。這不是完整 presamp 規則引擎，不含監看檔案或所有自訂 Alias 模板。
+
+每段繼續使用各自 index 的 alternate／toneShift／voiceColor，包含優先 VC 的查找。真正的 p/t/k VC 不會加入 fallback 的 u/o 母音，因此後續音符不會誤用這些母音建立 VCV context。
 
 上述模組可分別替換或擴充 ChineseToJapanese 表、ENtoJA fallback 及 KOtoJA 式韻尾時間策略。這些擴充尚未實作。
 

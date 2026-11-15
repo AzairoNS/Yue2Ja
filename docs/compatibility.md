@@ -54,3 +54,11 @@ phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO�
 缺音使用正式 API 的 `Phonemizer.Phoneme.error`，`UPart.SetPhonemizerResponse` 會傳遞到 `UPhoneme.ErrorException`。錯誤訊息列出輸入、段落、已嘗試的 Alias、查找用的音高與聲色；錯誤 phoneme 不代表成功的錄音 Alias。仍不會在缺少第二段時只回傳 CV。
 
 這是有限的 VCV 搜尋擴充；沒有變更韻尾時間算法、實作完整 CVVC 或處理所有音源的私有命名格式。
+
+## v0.1.4：m/p/t/k 的 CVVC 韻尾優先
+
+參照 [官方 JapanesePresampPhonemizer.cs](https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/JapanesePresampPhonemizer.cs) 的 VC 建構：`vowel + presamp.AliasRules.VCPAD + consonant`，再透過 `TryGetMappedOto()` 找錄音。韻尾 m/p/t/k 優先查找這類 VC，全部失敗才進入日文 fallback 的 VCV、* CV、CV。alternate 優先只在同一候選內套用，普通 VC 仍優先於帶 alternate 的 VCV fallback。
+
+新增 JapaneseAliasSettings，使用真正 Core DLL 中的 `Classic.Presamp` 讀取 VCPAD/VCVPAD；無 presamp.ini 時採官方預設空格。這只使用其分隔符，不移植完整 presamp engine。SetSinger 每次重設音源設定，不新增 watcher 或更改核心。
+
+此變更沒有修改 BasicJapaneseMapper.cs，保留 eo→お。m/n/ng 的成音節鼻音及 n/ng/i/u 韻尾不會誤觸 m/p/t/k 的優先 VC 查找。VC stop 不產生元音，重建相鄰前音符 context 時會依其實際 VC／fallback 選擇處理。

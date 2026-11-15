@@ -96,6 +96,65 @@ public class ClassicSingerIntegrationTests {
         }
     }
 
+    [Theory]
+    [InlineData("sam", "さ", "a", "m", "ん", false, true)]
+    [InlineData("sap", "さ", "a", "p", "ぷ", false, true)]
+    [InlineData("jat", "や", "a", "t", "と", false, true)]
+    [InlineData("sik", "し", "i", "k", "く", false, true)]
+    [InlineData("sam", "さ", "a", "m", "ん", true, true)]
+    [InlineData("sap", "さ", "a", "p", "ぷ", true, true)]
+    [InlineData("jat", "や", "a", "t", "と", true, true)]
+    [InlineData("sik", "し", "i", "k", "く", true, true)]
+    [InlineData("sam", "さ", "a", "m", "ん", true, false)]
+    [InlineData("sap", "さ", "a", "p", "ぷ", true, false)]
+    [InlineData("jat", "や", "a", "t", "と", true, false)]
+    [InlineData("sik", "し", "i", "k", "く", true, false)]
+    public void DiskCvvcUsesPresampPadsAndResetsOnSingerChange(string lyric, string cv, string vowel,
+        string consonant, string fallback, bool customPad, bool includeVc) {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-cvvc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try {
+            File.WriteAllText(Path.Combine(directory, "character.txt"), "name=CVVC fixture\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            if (customPad) File.WriteAllText(Path.Combine(directory, "presamp.ini"),
+                "[ALIAS]\nVCPAD=_\nVCVPAD=~\n", new UTF8Encoding(false));
+            string vc = vowel + (customPad ? "_" : " ") + consonant;
+            string vcv = vowel + (customPad ? "~" : " ") + fallback;
+            WritePcmFixture(Path.Combine(directory, "sample.wav"));
+            File.WriteAllLines(Path.Combine(directory, "oto.ini"),
+                new[] { cv, vc, vcv, fallback }.Where(a => includeVc || a != vc).Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));
+            var bank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
+            VoicebankLoader.LoadVoicebank(bank);
+            using var singer = new ClassicSinger(bank);
+            singer.EnsureLoaded();
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { cv, includeVc ? vc : vcv }, result.phonemes.Select(p => p.phoneme));
+            foreach (var phoneme in result.phonemes) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+            // Switching to a singer without presamp must not retain custom separators.
+            plugin.SetSinger(new SpacePadSinger());
+            var resetResult = plugin.Process(new[] { new Phonemizer.Note { lyric = "sap", tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { "さ", "a p" }, resetResult.phonemes.Select(p => p.phoneme));
+        } finally {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private sealed class SpacePadSinger : OpenUtau.Core.Ustx.USinger {
+        public override bool TryGetMappedOto(string alias, int tone, string color, out OpenUtau.Core.Ustx.UOto oto) {
+            oto = OpenUtau.Core.Ustx.UOto.OfDummy(alias);
+            return alias is "さ" or "a p";
+        }
+    }
+
     private static void WritePcmFixture(string path) {
         using var writer = new BinaryWriter(File.Create(path));
         const int sampleRate = 44100;

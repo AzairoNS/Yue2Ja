@@ -7,7 +7,12 @@ namespace Yue2Ja;
 public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
     private USinger? singer;
 
-    public override void SetSinger(USinger singer) => this.singer = singer;
+    private JapaneseAliasSettings aliasSettings = JapaneseAliasSettings.Default;
+
+    public override void SetSinger(USinger singer) {
+        this.singer = singer;
+        aliasSettings = JapaneseAliasSettings.FromSinger(singer);
+    }
 
     public override void SetUp(Note[][] groups, UProject project, UTrack track) {
         base.SetUp(groups, project, track);
@@ -29,13 +34,22 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         if (prevNeighbour is { } previous) {
             string previousInput = string.IsNullOrWhiteSpace(previous.phoneticHint) ? previous.lyric : previous.phoneticHint;
             if (CantoneseG2p.TryParse(previousInput, out var previousSyllable)) {
-                string? lastCv = BasicJapaneseMapper.GetSegments(previousSyllable).LastOrDefault()?.FirstOrDefault();
+                var previousSegments = BasicJapaneseMapper.GetSegments(previousSyllable);
+                string? lastCv = previousSegments.LastOrDefault()?.FirstOrDefault();
                 if (lastCv is not null) previousVowel = JapaneseAliasResolver.GetEndingVowel(lastCv);
+                if (previousSegments.Count == 2 && (previousSyllable.Final is "m" or "p" or "t" or "k")) {
+                    string? nucleusVowel = JapaneseAliasResolver.GetEndingVowel(previousSegments[0][0]);
+                    // Reconstruct the previous tail's actual choice, not its vowel-bearing fallback.
+                    if (JapaneseAliasResolver.TryResolve(singer, previousSegments[1], previous, 1, false,
+                        nucleusVowel, previousSyllable.Final, aliasSettings, out _, out var actualEnding, out _))
+                        previousVowel = actualEnding;
+                }
             }
         }
         for (int i = 0; i < segments.Count; i++) {
             if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i,
-                i == 0 && prevNeighbour is null, previousVowel, out aliases[i], out var endingVowel, out var attempted)) {
+                i == 0 && prevNeighbour is null, previousVowel, i == 1 ? syllable.Final : null,
+                aliasSettings, out aliases[i], out var endingVowel, out var attempted)) {
                 return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment {i + 1}: no recording found. Tried {attempted}");
             }
             previousVowel = endingVowel;
