@@ -100,15 +100,15 @@ public class ClassicSingerIntegrationTests {
     [InlineData("sam", "さ", "a", "m", "ん", false, true)]
     [InlineData("sap", "さ", "a", "p", "ぷ", false, true)]
     [InlineData("jat", "や", "a", "t", "と", false, true)]
-    [InlineData("sik", "し", "i", "k", "く", false, true)]
+    [InlineData("sak", "さ", "a", "k", "く", false, true)]
     [InlineData("sam", "さ", "a", "m", "ん", true, true)]
     [InlineData("sap", "さ", "a", "p", "ぷ", true, true)]
     [InlineData("jat", "や", "a", "t", "と", true, true)]
-    [InlineData("sik", "し", "i", "k", "く", true, true)]
+    [InlineData("sak", "さ", "a", "k", "く", true, true)]
     [InlineData("sam", "さ", "a", "m", "ん", true, false)]
     [InlineData("sap", "さ", "a", "p", "ぷ", true, false)]
     [InlineData("jat", "や", "a", "t", "と", true, false)]
-    [InlineData("sik", "し", "i", "k", "く", true, false)]
+    [InlineData("sak", "さ", "a", "k", "く", true, false)]
     public void DiskCvvcUsesPresampPadsAndResetsOnSingerChange(string lyric, string cv, string vowel,
         string consonant, string fallback, bool customPad, bool includeVc) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -152,6 +152,45 @@ public class ClassicSingerIntegrationTests {
         public override bool TryGetMappedOto(string alias, int tone, string color, out OpenUtau.Core.Ustx.UOto oto) {
             oto = OpenUtau.Core.Ustx.UOto.OfDummy(alias);
             return alias is "さ" or "a p";
+        }
+    }
+
+    [Theory]
+    [InlineData("sik", "せ", "e い", "i k")]
+    [InlineData("sing", "せ", "e い", "i ん")]
+    [InlineData("suk", "そ", "o う", "u k")]
+    [InlineData("sung", "そ", "o う", "u ん")]
+    [InlineData("gwik", "ぐぇ", "e い", "i k")]
+    [InlineData("kwik", "くぇ", "e い", "i k")]
+    public void DiskVoicebankSupportsThreeSegmentsAndLabializedOnsets(string lyric, string cv, string glide, string final) {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-three-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try {
+            File.WriteAllText(Path.Combine(directory, "character.txt"), "name=three segment fixture\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            WritePcmFixture(Path.Combine(directory, "sample.wav"));
+            // Only connected glide/tail recordings: plain い/う/ん/く are unavailable.
+            File.WriteAllLines(Path.Combine(directory, "oto.ini"),
+                new[] { "- " + cv, glide, final, "げ", "け", "i く", "u く" }
+                    .Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));
+            var bank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
+            VoicebankLoader.LoadVoicebank(bank);
+            using var singer = new ClassicSinger(bank);
+            singer.EnsureLoaded();
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { "- " + cv, glide, final }, result.phonemes.Select(p => p.phoneme));
+            Assert.Equal(new[] { 0, 240, 360 }, result.phonemes.Select(p => p.position));
+            foreach (var phoneme in result.phonemes) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        } finally {
+            Directory.Delete(directory, recursive: true);
         }
     }
 
