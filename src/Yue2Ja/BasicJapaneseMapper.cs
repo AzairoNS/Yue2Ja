@@ -13,13 +13,21 @@ internal static class BasicJapaneseMapper {
         ["k"] = new[] { "か", "き", "く", "け", "こ" },
     };
 
-    public static IReadOnlyList<string[]> GetSegments(CantoneseSyllable syllable) {
-        string? splitNucleus = syllable.Rime switch {
-            "ik" or "ing" => "e", "uk" or "ung" => "o", _ => null,
-        };
+    public static IReadOnlyList<string[]> GetSegments(CantoneseSyllable syllable, bool splitLabialized = false) {
+        string? splitNucleus = GetSplitNucleus(syllable);
         var cv = GetCvCandidates(syllable, splitNucleus).ToArray();
         if (cv.Length == 0) return Array.Empty<string[]>();
-        if (syllable.Final.Length == 0) return new[] { cv };
+        var segments = new List<string[]>();
+        if (splitLabialized && CanSplitLabialized(syllable)) {
+            segments.Add(new[] { syllable.Initial == "gw" ? "ぐ" : "く" });
+            string vowel = cv[0][^1] switch {
+                'ぁ' => "あ", 'ぃ' => "い", 'ぇ' => "え", 'ぉ' => "お", _ => "",
+            };
+            segments.Add(new[] { vowel });
+        } else {
+            segments.Add(cv);
+        }
+        if (syllable.Final.Length == 0) return segments;
         string? final = syllable.Final switch {
             "i" => "い", "u" => "う", "m" or "n" or "ng" => "ん",
             "p" => "ぷ", "t" => "と", "k" => "く", _ => null,
@@ -28,10 +36,19 @@ internal static class BasicJapaneseMapper {
         if (final is null) return Array.Empty<string[]>();
         if (splitNucleus is not null) {
             string glide = splitNucleus == "e" ? "い" : "う";
-            return new[] { cv, new[] { glide }, new[] { final } };
+            segments.Add(new[] { glide });
         }
-        return new[] { cv, new[] { final } };
+        segments.Add(new[] { final });
+        return segments;
     }
+
+    public static bool CanSplitLabialized(CantoneseSyllable syllable) =>
+        (syllable.Initial is "gw" or "kw")
+        && GetCvCandidates(syllable, GetSplitNucleus(syllable)).FirstOrDefault()?.Length > 1;
+
+    private static string? GetSplitNucleus(CantoneseSyllable syllable) => syllable.Rime switch {
+        "ik" or "ing" => "e", "uk" or "ung" => "o", _ => null,
+    };
 
     private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable, string? medialOverride = null) {
         if (syllable.IsSyllabicNasal) { yield return "ん"; yield break; }
@@ -49,7 +66,8 @@ internal static class BasicJapaneseMapper {
             string[] preferred = syllable.Initial == "gw"
                 ? new[] { "ぐぁ", "ぐぃ", "ぐ", "ぐぇ", "ぐぉ" }
                 : new[] { "くぁ", "くぃ", "く", "くぇ", "くぉ" };
-            if (preferred[vowel] != row[vowel]) yield return preferred[vowel];
+            yield return preferred[vowel];
+            yield break;
         }
         yield return row[vowel];
     }

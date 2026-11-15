@@ -72,3 +72,13 @@ phoneme index 現為 0、1；每段用其自己的 PhonemeAttributes 查找 OTO�
 CantoneseTiming 支援三段的不同位置，保留舊兩段結果。每個尾段的預留量為 max(1, min(120, duration/3))；三段於 480 ticks 為 0、240、360，3 ticks 為 0、1、2。不是完整 OTO 時間算法。
 
 BasicJapaneseMapper 既有 eo→お 保持不變。沒有擴大合法粵拼聲母／韻母表；未收錄的借詞拼寫仍安全失敗。
+
+## v0.1.6：閉音節後重新起音與 gw/kw 拆分 fallback
+
+基於 PR #4 合併後的 main `7977a2a`。前字原始 Jyutping Final 為 m/p/t/k 時，後字第一段以 CV、- CV、* CV 查找，使用 presamp 的分隔符。不再依前字的日文 fallback 重建 n/u/o context；原韻尾是 n/ng 或成音節鼻音的情況不受影響。phoneticHint 優先權保留。
+
+BasicJapaneseMapper 的 gw/kw 首選候選只保留拗音，取消原が／か行候選。第一段錄音未命中時才建立拆分方案，以 ぐ/く 加對應獨立母音代替原拗音；剩餘滑音／韻尾接在後面。Process 先選方案，再逐段分配 index 並驗證錄音。若首選錄音存在但後段失敗，不以拆分方案隱藏缺音。
+
+拆分加特殊韻母可達四段。時間預留採 max(1, min(120, duration/max(3, segmentCount)))，維持既有兩／三段位置，又保證四段在短音符中不重疊。尾段 CVVC 與屬性使用實際最後 index。
+
+原 eo→お、合法粵拼表及 ik/ing/uk/ung 的展開規則均保留。
