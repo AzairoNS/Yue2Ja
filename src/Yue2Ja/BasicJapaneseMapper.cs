@@ -33,7 +33,7 @@ internal static class BasicJapaneseMapper {
         if (syllable.Medial == "yu" && initial == "s") { yield return "しゅ"; yield break; }
         int vowel = syllable.Medial switch {
             "aa" or "a" => 0, "i" => 1, "u" or "yu" => 2,
-            "e" or "eo" => 3, "o" or "oe" => 4, _ => -1,
+            "e" => 3, "o" or "oe" or "eo" => 4, _ => -1,
         };
         if (vowel >= 0) yield return row[vowel];
     }
