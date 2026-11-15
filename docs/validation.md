@@ -1,38 +1,37 @@
-# v0.1 驗證記錄
+# v0.1.1 驗證記錄
 
-驗證環境：Linux x64、.NET SDK 10.0.100，官方 OpenUtau commit `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`。工作目錄原本是空白儲存庫。
+驗證環境：Linux x64、.NET SDK 10.0.100，正式 OpenUtau Core commit `2005b9670ac312aaf0bbf2b42767fb70fe9185dd`，`csharp-pinyin` 1.0.0。
 
-## 修改檔案清單
+## 本次修改清單
 
-本次均為新增：
-
-- `.gitignore`、`global.json`、`Yue2Ja.slnx`
-- `src/Yue2Ja/Yue2Ja.csproj`
-- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`
-- `src/Yue2Ja/CantoneseSyllable.cs`
-- `src/Yue2Ja/CantoneseJyutpingParser.cs`
-- `src/Yue2Ja/BasicJapaneseMapper.cs`
-- `src/Yue2Ja/JapaneseAliasResolver.cs`
-- `src/Yue2Ja/CantoneseTiming.cs`
-- `tests/Yue2Ja.Tests/Yue2Ja.Tests.csproj`
+- `src/Yue2Ja/Yue2Ja.csproj`：版本 0.1.1、明確加入 csharp-pinyin；只參考 Core，保留可配置的原始碼／DLL 路徑；TargetFramework 與官方 Core 同為 net10.0。
+- `src/Yue2Ja/CantoneseG2p.cs`（新增）：實際 Pinyin.Jyutping G2P 與 SetUp 批次轉寫。
+- `src/Yue2Ja/CantoneseToJapanesePhonemizer.cs`：接入 SetUp 和直接 Process 的漢字轉寫，保留使用者的作者／標籤設定。
+- `src/Yue2Ja/CantoneseJyutpingParser.cs`：接受無聲調、0–9 單數字後綴，不以詞彙聲調拒絕合法音節。
+- `src/Yue2Ja/CantoneseSyllable.cs`：說明未指定聲調及 7/8/9 的正規化。
+- `src/Yue2Ja/JapaneseAliasResolver.cs`：句首 CV 缺音時再驗證 `- CV`。
 - `tests/Yue2Ja.Tests/CantoneseJyutpingParserTests.cs`
 - `tests/Yue2Ja.Tests/PhonemizerTests.cs`
 - `tests/Yue2Ja.Tests/ClassicSingerIntegrationTests.cs`
 - `README.md`、`docs/compatibility.md`、`docs/validation.md`
 
+未修改 OpenUtau 核心或其他 Phonemizer。
+
 ## 結果
 
-- 官方 Core 原始碼 Release 編譯成功，0 errors。完整首次建置有 1220 個上游 warnings；包含原有 nullable/analyzer 及 NuGet dependency advisories，本次沒有變更上游來消除它們。
-- Yue2Ja Release DLL 成功產生。完整 solution 建置為 0 errors、1225 warnings（上游及轉遞的套件警告）；另外以 OpenUtauCorePath 直接參考同一官方 DLL 建置，為 0 errors、0 warnings。部署輸出沒有附帶 Core DLL。
-- 59 項 xUnit 測試通過，0 失敗、0 跳過。包含要求的 14 個 IMF 精確欄位測試、額外的複合韻核／聲母測試、非法組合／聲調及安全失敗測試。
-- Factory 測試使用實際 `Assembly.LoadFile()`、exported types 及官方 `PhonemizerFactory.Get()`／`Create()`，可辨認並建立插件。
-- Alias 單元測試涵蓋 14 個輸入、mapped alias、tick 0、alternate fallback、音高位移、聲色、換 singer、phonetic hint、缺音及缺輸入。
-- 磁碟音源整合測試使用正式 `VoicebankLoader`／`ClassicSinger`，不啟用 `VoicebankLoader.IsTest`。建立 UTF-8 character/oto 檔及合法 PCM WAV，確認 `maa1` 回傳有效 `ま` Alias，且檔案確實存在；同一音源中 `missing.wav=ね` 因缺 WAV 被正式 loader 排除，`nei5` 回傳空結果。
+1. `dotnet test Yue2Ja.slnx -c Release --no-restore`：正式 Core 原始碼參考、Release 插件及測試均編譯成功；76 項測試通過，0 失敗、0 跳過。原始碼參考建置仍顯示上游 NuGet dependency advisories，本次未更動上游套件。
+2. `dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=.../OpenUtau.Core.dll`：成功，0 warnings、0 errors。產物為 `src/Yue2Ja/bin/Release/net10.0/Yue2Ja.dll`。
+3. 真正 csharp-pinyin 字典測試，沒有 mock G2P：`媽`、`妈`、`嗎` 可產生可解析的粵拼；`媽`、`maa`、`maa1` 在可用 CV 錄音下輸出同一 Alias。
+4. SetUp 測試：`媽`→`maa`、`你`→`nei`，保留原音符音高、位置、長度、屬性、hint 及延長音符；hint 優先。Process 未先呼叫 SetUp 亦可處理漢字。
+5. Parser 測試：保留原來指定的 14 個 IMF 精確欄位案例；增加無聲調、成音節鼻音、0 後綴、7/8/9 正規化、入聲 2/4/5 的容錯。非法聲母／韻母、多音節與多數字仍安全失敗。
+6. 正式 `VoicebankLoader`／`ClassicSinger` 整合測試，不啟用 IsTest：分別建立只有 `ま`、只有 `- ま` 的磁碟音源，包含合法 PCM WAV。`媽`、`妈`、`maa`、`maa1`、`maa6`、`maa7` 均能輸出存在的 Alias；缺少 WAV 的 `ね` 被正式 loader 排除，`nei5` 不會成功。
+7. 官方 `Assembly.LoadFile()`／`PhonemizerFactory.Get()` 可辨認並建立更新後的插件，註冊 tag 為 `YUEtoJA`、language 為 `ZH-YUE`。
+8. 檔案差異通過 `git diff --check`。
 
-此音源為測試產生的合成音調 fixture，用以驗證正式載入與錄音存在檢查，不是人聲日文音源，也沒有驗證音訊渲染品質。
+## 驗證範圍與限制
 
-## 尚待人工驗收與未完成項目
+磁碟音源使用測試產生的合成音調 WAV，用以驗證正式載入及錄音存在檢查，不是日文人聲音源。未在 OpenUtau GUI 上操作，也未取得使用者出問題的音源；不能宣稱已在該音源上確認播放成功。
 
-沒有啟動 OpenUtau GUI，也沒有可用的真實日文人聲音源。本次已用正式 factory 和 ClassicSinger 驗證辨認／Alias 路徑，但「GUI 選單中出現插件、使用真實日文音源播放」仍需依 README 步驟人工驗收，不能宣稱已完成。
+v0.1.1 已修正漢字沒有 G2P 呼叫、無聲調粵拼被拒絕及詞彙聲調造成拒絕等可重現問題。原先 `maa1` 在有效 `ま` CV 音源下已可通過，因此使用者現場的所有無輸出情況不能一概歸因於聲調。更新後仍需確認載入的是新 DLL，以及音源含有對應 Alias/WAV。純 VCV 的音符間銜接尚未支援。
 
-功能範圍尚不包含漢字自動轉粵拼、完整 Japanese Mapping Engine、完整 VCV/CVVC 搜尋、韻尾時間控制、YAML、自訂映射或跨音符連音。ChineseToJapanese 表、ENtoJA fallback、KOtoJA 韻尾策略只保留獨立模組的擴充位置。
+未完成項目：多字歌詞拆分、完整 Japanese Mapping Engine、完整 VCV/CVVC 搜尋、韻尾時間控制、YAML 自訂映射及跨音符連音優化。

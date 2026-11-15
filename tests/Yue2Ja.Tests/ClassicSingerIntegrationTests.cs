@@ -6,8 +6,10 @@ using Xunit;
 namespace Yue2Ja.Tests;
 
 public class ClassicSingerIntegrationTests {
-    [Fact]
-    public void DiskVoicebankReturnsExistingCvAndRejectsMissingRecording() {
+    [Theory]
+    [InlineData("ま")]
+    [InlineData("- ま")]
+    public void DiskVoicebankReturnsExistingCvAndRejectsMissingRecording(string alias) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -17,21 +19,23 @@ public class ClassicSingerIntegrationTests {
             // Valid PCM fixture: file presence is checked by VoicebankLoader (IsTest remains false).
             WritePcmFixture(Path.Combine(directory, "ma.wav"));
             File.WriteAllText(Path.Combine(directory, "oto.ini"),
-                "ma.wav=ま,0,100,-400,50,20\nmissing.wav=ね,0,100,-400,50,20\n", new UTF8Encoding(false));
+                $"ma.wav={alias},0,100,-400,50,20\nmissing.wav=ね,0,100,-400,50,20\n", new UTF8Encoding(false));
             var voicebank = new Voicebank { File = Path.Combine(directory, "character.txt"), BasePath = directory };
             VoicebankLoader.LoadVoicebank(voicebank);
             using var singer = new ClassicSinger(voicebank);
             singer.EnsureLoaded();
             Assert.True(singer.Loaded);
-            Assert.True(singer.TryGetMappedOto("ま", 60, "", out var oto));
+            Assert.True(singer.TryGetMappedOto(alias, 60, "", out var oto));
             Assert.True(File.Exists(oto.File));
             var plugin = new CantoneseToJapanesePhonemizer();
             plugin.SetSinger(singer);
             Phonemizer.Result Process(string lyric) => plugin.Process(
                 new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
                 null, null, null, null, Array.Empty<Phonemizer.Note>());
-            var phoneme = Assert.Single(Process("maa1").phonemes);
-            Assert.Equal(oto.Alias, phoneme.phoneme);
+            foreach (string lyric in new[] { "媽", "妈", "maa", "maa1", "maa6", "maa7" }) {
+                var phoneme = Assert.Single(Process(lyric).phonemes);
+                Assert.Equal(oto.Alias, phoneme.phoneme);
+            }
             Assert.False(singer.TryGetMappedOto("ね", 60, "", out _));
             Assert.Empty(Process("nei5").phonemes);
         } finally {

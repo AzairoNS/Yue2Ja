@@ -25,18 +25,28 @@ public class CantoneseJyutpingParserTests {
     [InlineData("kwai3", "kw", "a", "i", 3)]
     [InlineData("ngaa4", "ng", "aa", "", 4)]
     [InlineData("  MAA1  ", "m", "aa", "", 1)]
+    [InlineData("maa", "m", "aa", "", 0)]
+    [InlineData("maa0", "m", "aa", "", 0)]
+    [InlineData("m", "", "m", "", 0)]
+    [InlineData("ng", "", "ng", "", 0)]
+    [InlineData("maa7", "m", "aa", "", 1)]
+    [InlineData("sap8", "s", "a", "p", 3)]
+    [InlineData("sik9", "s", "i", "k", 6)]
+    [InlineData("sik2", "s", "i", "k", 2)]
+    [InlineData("sap5", "s", "a", "p", 5)]
+    [InlineData("jat4", "j", "a", "t", 4)]
     public void ParsesImf(string input, string initial, string medial, string final, int tone) {
         Assert.True(CantoneseJyutpingParser.TryParse(input, out var parsed));
         Assert.Equal(new CantoneseSyllable(initial, medial, final, tone, input), parsed);
     }
 
     [Theory]
-    [InlineData(null)] [InlineData("")] [InlineData(" ")] [InlineData("maa")]
-    [InlineData("maa0")] [InlineData("maa7")] [InlineData("maa11")]
+    [InlineData(null)] [InlineData("")] [InlineData(" ")]
+    [InlineData("maa11")]
     [InlineData("ma a1")] [InlineData("maa1 nei5")] [InlineData("嗎1")]
     [InlineData("xyz1")] [InlineData("bng1")] [InlineData("fyu1")]
-    [InlineData("gwoeng2")] [InlineData("ngyu1")] [InlineData("sik2")]
-    [InlineData("sap5")] [InlineData("jat4")] [InlineData("ｍaa1")]
+    [InlineData("gwoeng2")] [InlineData("ngyu1")]
+    [InlineData("ｍaa1")]
     public void InvalidInputFailsSafely(string? input) {
         Assert.False(CantoneseJyutpingParser.TryParse(input, out var parsed));
         Assert.Null(parsed);

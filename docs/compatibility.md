@@ -21,4 +21,18 @@
 
 聲母／韻母組合採用顯式表，避免「所有聲母 × 所有韻母」導致 `fyu1` 等不合法組合通過。表中事實性的音節拼寫參照 [Rime Cantonese 字音表](https://github.com/rime/rime-cantonese/blob/master/jyut6ping3.chars.dict.yaml)；上游署名 [CanCLID/rime-cantonese-upstream](https://github.com/CanCLID/rime-cantonese-upstream)。該資料檔標示版本為 `2023.06.01`，本次參考快照 SHA-256：`d5c06066ae160bcba5d4340b6424f845e1a3f86caab7e67e5b1725e01458afc6`。
 
-只取標準韻母拼寫及 eu/em/en/ep/et/om/op 等邊緣／借詞韻母範圍內、字音表已見的組合，去除漢字、權重與詞彙聲調，再另處理 m/ng 成音節鼻音。這不是詞典或漢字轉寫表，也不要求使用者下載 Rime。未收錄的方言、臨時擬聲或新借詞組合會安全失敗。對於通過的非入聲組合，聲調 1–6 均可輸入；入聲只接受 1/3/6。
+只取標準韻母拼寫及 eu/em/en/ep/et/om/op 等邊緣／借詞韻母範圍內、字音表已見的組合，去除漢字、權重與詞彙聲調，再另處理 m/ng 成音節鼻音。這不是詞典或漢字轉寫表，也不要求使用者下載 Rime。未收錄的方言、臨時擬聲或新借詞組合會安全失敗。v0.1.1 起聲調只作 metadata：可省略或帶單個 0–9 數字；0／省略表示未指定，7/8/9 正規化為 1/3/6。即使入聲後接 2/4/5 也不會因此拒絕發音。聲母／韻母組合仍受驗證。
+
+## v0.1.1 G2P 與建置修正
+
+已檢查 GitHub 上的使用者修改（`a48fa88`）並保留 `YUEtoJA`、作者 AzairoNS、語言 ZH-YUE 的註冊資訊。將 `net10.0-windows` 改為與官方 Core 相同、亦可在 Windows 執行的 `net10.0`；插件只需要 Core API，移除對 OpenUtau UI 及整個 Builtin 專案的參考。透過 `OpenUtauSourceDir` 或 `OpenUtauCorePath` 配置不同的實際目錄，不依賴使用者特定的來源碼擺放方式。
+
+G2P 明確參考 `csharp-pinyin` 1.0.0（與本次官方 Core 相同）。`using Pinyin;` 及實際轉換集中於 `CantoneseG2p.cs`；僅引入 namespace 不會自動轉換歌詞。
+
+對照來源：
+
+- [官方 CantoneseSyoPhonemizer](https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/CantoneseSyoPhonemizer.cs)：SetUp 階段批次轉換漢字音符。
+- [官方 CantoneseCVVCPhonemizer](https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/CantoneseCVVCPhonemizer.cs)：`Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, Pinyin.Error.Default)`。
+- [csharp-pinyin 原始碼](https://github.com/wolfgitpr/csharp-pinyin)：`Pinyin/Jyutping.cs` 的 List/string overload、`ChineseG2p.IsHanzi` 的字典檢查、`CanTone.Style.NORMAL` 的去聲調行為。採用 NuGet 官方 managed Pinyin.dll，沒有複製其字典或修改其來源碼。
+
+Process 直接呼叫亦可轉換單個漢字，因此不依賴測試程式或宿主一定先呼叫 SetUp。SetUp 轉換保留 phoneticHint、tone、position、duration、phonemeAttributes 及延長音符。

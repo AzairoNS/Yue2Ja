@@ -16,10 +16,14 @@ public static class CantoneseJyutpingParser {
         syllable = null;
         if (input is null || input.Length > 16) return false;
         string text = input.Trim().ToLowerInvariant();
-        if (text.Length < 2 || text[^1] < '1' || text[^1] > '6') return false;
-        string body = text[..^1];
+        if (text.Length == 0) return false;
+        bool hasTone = text[^1] is >= '0' and <= '9';
+        string body = hasTone ? text[..^1] : text;
+        if (body.Length == 0) return false;
         foreach (char c in body) if (c < 'a' || c > 'z') return false;
-        int tone = text[^1] - '0';
+        // Tone is metadata only: never reject a valid syllable for its lexical tone.
+        int tone = hasTone ? text[^1] - '0' : 0;
+        tone = tone switch { 7 => 1, 8 => 3, 9 => 6, _ => tone };
         if (body is "m" or "ng") {
             syllable = new("", body, "", tone, input);
             return true;
@@ -27,8 +31,6 @@ public static class CantoneseJyutpingParser {
         string initial = Initials.FirstOrDefault(i => body.StartsWith(i, StringComparison.Ordinal)) ?? "";
         string rime = body[initial.Length..];
         if (!RimesByInitial.TryGetValue(initial, out var allowed) || !allowed.Contains(rime)) return false;
-        // Checked syllables have only tones 1, 3, 6 in six-tone Jyutping.
-        if (rime[^1] is 'p' or 't' or 'k' && tone is not (1 or 3 or 6)) return false;
         string final = rime.EndsWith("ng", StringComparison.Ordinal) ? "ng"
             : rime.Length > 1 && rime != "yu" && "imnptku".Contains(rime[^1]) ? rime[^1].ToString() : "";
         string medial = rime[..(rime.Length - final.Length)];

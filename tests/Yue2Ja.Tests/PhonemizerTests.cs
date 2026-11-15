@@ -31,13 +31,15 @@ public class PhonemizerTests {
         var type = Assert.Single(assembly.GetExportedTypes(), t => !t.IsAbstract && t.IsSubclassOf(typeof(Phonemizer)));
         var factory = PhonemizerFactory.Get(type);
         Assert.NotNull(factory);
-        Assert.Equal("YUE to JA", factory.tag);
-        Assert.Equal("YUE", factory.language);
+        Assert.Equal("YUEtoJA", factory.tag);
+        Assert.Equal("ZH-YUE", factory.language);
         Assert.Equal(type.FullName, factory.Create().Id);
     }
 
     [Theory]
-    [InlineData("maa1", "ま")] [InlineData("nei5", "ね")]
+    [InlineData("maa1", "ま")] [InlineData("maa", "ま")]
+    [InlineData("媽", "ま")] [InlineData("妈", "ま")] [InlineData("嗎", "ま")]
+    [InlineData("maa7", "ま")] [InlineData("sik2", "し")] [InlineData("nei5", "ね")]
     [InlineData("gwong2", "ご")] [InlineData("syu1", "しゅ")]
     [InlineData("soeng2", "そ")] [InlineData("zoek3", "ぞ")]
     [InlineData("sam1", "さ")] [InlineData("san1", "さ")]
@@ -64,7 +66,7 @@ public class PhonemizerTests {
         var singer = new Singer();
         plugin.SetSinger(singer);
         Assert.Empty(Run(plugin, "maa1").phonemes);
-        Assert.Single(singer.Requests);
+        Assert.Equal(2, singer.Requests.Count);
         singer.Requests.Clear();
         Assert.Empty(Run(plugin, "not-jyutping").phonemes);
         Assert.Empty(Run(plugin, "faa1").phonemes); // valid input, unsupported bootstrap mapping
@@ -100,4 +102,51 @@ public class PhonemizerTests {
         Assert.Single(Run(plugin, "嗎", hint: "maa1").phonemes);
         Assert.Empty(Run(plugin, "maa1", hint: "invalid").phonemes);
     }
+    [Fact]
+    public void PhraseStartAliasIsConfirmedAndNotUsedInsidePhrase() {
+        var singer = new Singer();
+        singer.Aliases["- ま"] = "- まC4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        Assert.Equal("- まC4", Assert.Single(Run(plugin, "媽").phonemes).phoneme);
+        var notes = new[] { new Phonemizer.Note { lyric = "maa", tone = 60 } };
+        Assert.Empty(plugin.Process(notes, null, null, notes[0], null, Array.Empty<Phonemizer.Note>()).phonemes);
+    }
+
+    [Fact]
+    public void SetUpRomanizesHanziAndPreservesNoteDataAndHints() {
+        var plugin = new CantoneseToJapanesePhonemizer();
+        var attributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, toneShift = 12 } };
+        var first = new Phonemizer.Note { lyric = "媽", tone = 60, position = 120, duration = 480,
+            phonemeAttributes = attributes };
+        var extender = new Phonemizer.Note { lyric = "+", tone = 62, duration = 240 };
+        var hinted = new Phonemizer.Note { lyric = "媽", phoneticHint = "nei", tone = 61 };
+        var groups = new[] { new[] { first, extender }, new[] { hinted },
+            new[] { new Phonemizer.Note { lyric = "maa1" } },
+            new[] { new Phonemizer.Note { lyric = "你" } } };
+        plugin.SetUp(groups, null!, null!);
+        Assert.Equal("maa", groups[0][0].lyric);
+        first.lyric = "maa";
+        Assert.Equal(first, groups[0][0]);
+        Assert.Equal(extender, groups[0][1]);
+        Assert.Equal(hinted, groups[1][0]);
+        Assert.Equal("maa1", groups[2][0].lyric);
+        Assert.Equal("nei", groups[3][0].lyric);
+        var singer = new Singer();
+        singer.Aliases["ま"] = "まC5";
+        singer.Aliases["ね"] = "ね";
+        plugin.SetSinger(singer);
+        Assert.Single(plugin.Process(groups[0], null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes);
+        Assert.Equal("ね", Assert.Single(Run(plugin, "媽", hint: "nei").phonemes).phoneme);
+        plugin.CleanUp();
+    }
+
+    [Theory]
+    [InlineData("媽媽")] [InlineData("媽maa1")] [InlineData("🙂")] [InlineData("。")]
+    public void UnconvertibleOrUnsupportedHanziFailsSafely(string lyric) {
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(new Singer());
+        Assert.Empty(Run(plugin, lyric).phonemes);
+    }
+
 }
