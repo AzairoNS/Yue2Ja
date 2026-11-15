@@ -3,7 +3,7 @@ using OpenUtau.Core.Ustx;
 
 namespace Yue2Ja;
 
-[Phonemizer("Cantonese to Japanese Phonemizer", "YUE to JA", "Yue2Ja", language: "YUE")]
+[Phonemizer("Cantonese to Japanese Phonemizer", "YUE to JA", "Yue2Ja", language: "ZH-YUE")]
 public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
     private USinger? singer;
 
