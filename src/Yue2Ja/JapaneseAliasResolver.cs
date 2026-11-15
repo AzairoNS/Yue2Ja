@@ -7,26 +7,25 @@ namespace Yue2Ja;
 internal static class JapaneseAliasResolver {
     public static bool TryResolve(USinger singer, IEnumerable<string> candidates,
         Phonemizer.Note note, int index, bool phraseStart, string? previousVowel,
+        string? coda, JapaneseAliasSettings settings,
         out string alias, out string? endingVowel, out string attempted) {
         var attributes = note.phonemeAttributes?.FirstOrDefault(a => a.index == index) ?? default;
         int tone = note.tone + (attributes.toneShift ?? 0);
         string color = attributes.voiceColor ?? "";
         var attempts = new List<string>();
+        // Like JapanesePresampPhonemizer: VC = vowel + VCPAD + consonant.
+        // Exhaust this preferred VC tier (including alternate) before Japanese VCV/CV.
+        if (previousVowel is not null && (coda is "m" or "p" or "t" or "k")) {
+            string vc = previousVowel + settings.VcPad + coda;
+            if (TryAlias(vc, out alias)) {
+                endingVowel = coda == "m" ? "n" : null; // A stop VC introduces no Japanese vowel.
+                attempted = "";
+                return true;
+            }
+        }
         foreach (string cv in candidates) {
-            foreach (string candidate in GetAliases(cv, phraseStart, previousVowel)) {
-                if (attributes.alternate.HasValue) {
-                    string alternateAlias = candidate + attributes.alternate.Value.ToString(CultureInfo.InvariantCulture);
-                    attempts.Add(alternateAlias);
-                    if (singer.TryGetMappedOto(alternateAlias, tone, color, out var alternate)) {
-                        alias = alternate.Alias;
-                        endingVowel = GetEndingVowel(cv);
-                        attempted = "";
-                        return true;
-                    }
-                }
-                attempts.Add(candidate);
-                if (singer.TryGetMappedOto(candidate, tone, color, out var oto)) {
-                    alias = oto.Alias;
+            foreach (string candidate in GetAliases(cv, phraseStart, previousVowel, settings)) {
+                if (TryAlias(candidate, out alias)) {
                     endingVowel = GetEndingVowel(cv);
                     attempted = "";
                     return true;
@@ -37,15 +36,33 @@ internal static class JapaneseAliasResolver {
         endingVowel = null;
         attempted = $"[{string.Join(", ", attempts)}], tone={tone}, color='{color}'";
         return false;
+
+        bool TryAlias(string candidate, out string mapped) {
+            if (attributes.alternate.HasValue) {
+                string alternateAlias = candidate + attributes.alternate.Value.ToString(CultureInfo.InvariantCulture);
+                attempts.Add(alternateAlias);
+                if (singer.TryGetMappedOto(alternateAlias, tone, color, out var alternate)) {
+                    mapped = alternate.Alias;
+                    return true;
+                }
+            }
+            attempts.Add(candidate);
+            if (singer.TryGetMappedOto(candidate, tone, color, out var oto)) {
+                mapped = oto.Alias;
+                return true;
+            }
+            mapped = "";
+            return false;
+        }
     }
 
-    private static IEnumerable<string> GetAliases(string cv, bool phraseStart, string? previousVowel) {
+    private static IEnumerable<string> GetAliases(string cv, bool phraseStart, string? previousVowel, JapaneseAliasSettings settings) {
         if (phraseStart) {
             yield return cv;
-            yield return "- " + cv;
+            yield return "-" + settings.VcvPad + cv;
         } else {
-            if (previousVowel is not null) yield return previousVowel + " " + cv;
-            yield return "* " + cv;
+            if (previousVowel is not null) yield return previousVowel + settings.VcvPad + cv;
+            yield return "*" + settings.VcPad + cv;
             yield return cv;
         }
     }
