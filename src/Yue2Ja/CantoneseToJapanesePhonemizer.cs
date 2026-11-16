@@ -46,11 +46,14 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         string? firstEnding = null;
         string attempted = "";
         bool foundFirst = false;
+        bool splitOnset = false;
+        int availableOnsetLead = CantoneseTiming.GetSplitOnsetLead(note, prevNeighbour, prevs);
         string selectedColor = note.phonemeAttributes?.FirstOrDefault(a => a.index == 0).voiceColor ?? parentVoiceColor;
         var onsetPasses = string.IsNullOrEmpty(selectedColor)
             ? new[] { VoiceColorSearch.Fallback }
             : new[] { VoiceColorSearch.SelectedOnly, VoiceColorSearch.Fallback };
         foreach (var colorSearch in onsetPasses) {
+            splitOnset = false;
             segments = BasicJapaneseMapper.GetSegments(syllable);
             foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
                 prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
@@ -59,11 +62,14 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
             if (BasicJapaneseMapper.CanSplitLabialized(syllable)) {
                 string preferredAttempts = attempted;
                 var splitSegments = BasicJapaneseMapper.GetSegments(syllable, splitLabialized: true);
-                if (duration >= splitSegments.Count) {
+                if (duration >= splitSegments.Count - (availableOnsetLead > 0 ? 1 : 0)) {
                     foundFirst = JapaneseAliasResolver.TryResolve(singer, splitSegments[0], note, 0,
                         prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
                         parentVoiceColor, colorSearch, out firstAlias, out firstEnding, out attempted);
-                    if (foundFirst) segments = splitSegments;
+                    if (foundFirst) {
+                        segments = splitSegments;
+                        splitOnset = true;
+                    }
                 }
                 attempted = preferredAttempts + "; split onset: " + attempted;
                 if (foundFirst) break;
@@ -81,6 +87,6 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
             }
             previousVowel = endingVowel;
         }
-        return CantoneseTiming.Place(aliases, (int)duration);
+        return CantoneseTiming.Place(aliases, (int)duration, splitOnset ? availableOnsetLead : 0);
     }
 }

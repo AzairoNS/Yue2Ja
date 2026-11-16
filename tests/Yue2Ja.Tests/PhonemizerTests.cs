@@ -639,4 +639,116 @@ public class PhonemizerTests {
         Assert.Contains(("u t", 60, ""), singer.Requests);
     }
 
+    [Theory]
+    [InlineData("gwaa", "a ぐ|u あ", "-60|0")]
+    [InlineData("kwaa", "a く|u あ", "-60|0")]
+    [InlineData("gwong", "a ぐ|u お|o ん", "-60|0|360")]
+    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|240|360")]
+    public void SplitLabializedOnsetIsAnticipatedAndNucleusStartsAtZero(string lyric, string expectedAliases, string positions) {
+        var expected = expectedAliases.Split('|');
+        var singer = new Singer();
+        foreach (string alias in expected) singer.Aliases[alias] = alias + "C4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480, tone = 60 };
+        var current = new Phonemizer.Note { lyric = lyric, position = 480, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+        Assert.Equal(expected.Select(a => a + "C4"), result.Select(p => p.phoneme));
+        Assert.Equal(positions.Split('|').Select(int.Parse), result.Select(p => p.position));
+        Assert.Equal(Enumerable.Range(0, expected.Length), result.Select(p => p.index!.Value));
+        Assert.All(result, p => Assert.Null(p.error));
+        Assert.Equal(480, previous.duration);
+    }
+
+    [Theory]
+    [InlineData(480, -60)] [InlineData(80, -40)] [InlineData(2, -1)] [InlineData(1, 0)]
+    public void AnticipationIsBoundedByPreviousAvailableDuration(int previousDuration, int expectedPosition) {
+        var singer = new Singer();
+        singer.Aliases["a ぐ"] = "a ぐ";
+        singer.Aliases["u あ"] = "u あ";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 100, duration = previousDuration };
+        var current = new Phonemizer.Note { lyric = "gwaa", position = 100 + previousDuration, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+        Assert.Equal(expectedPosition, result[0].position);
+        Assert.Equal(expectedPosition < 0 ? 0 : 360, result[1].position);
+        Assert.True(current.position + result[0].position >= previous.position);
+    }
+
+    [Fact]
+    public void LastPreviousExtenderBoundsLeadAndCurrentExtendersRetainTailTiming() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "a ぐ", "u え", "e い", "i k" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
+        var lastExtender = new Phonemizer.Note { lyric = "+", position = 480, duration = 24 };
+        var notes = new[] {
+            new Phonemizer.Note { lyric = "gwik", tone = 60, position = 504, duration = 480 },
+            new Phonemizer.Note { lyric = "+", tone = 60, position = 984, duration = 240 },
+        };
+        var result = plugin.Process(notes, previous, null, previous, null, new[] { previous, lastExtender }).phonemes;
+        Assert.Equal(new[] { -12, 0, 480, 600 }, result.Select(p => p.position));
+        Assert.All(result, p => Assert.Null(p.error));
+    }
+
+    [Fact]
+    public void AnticipationLetsThreeInNoteSegmentsFitInThreeTicks() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "a ぐ", "u え", "e い", "i k" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
+        var current = new Phonemizer.Note { lyric = "gwik", tone = 60, position = 480, duration = 3 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+        Assert.Equal(new[] { -60, 0, 1, 2 }, result.Select(p => p.position));
+        Assert.All(result, p => Assert.Null(p.error));
+    }
+
+    [Fact]
+    public void NativeLabializedKanaKeepsItsExistingTiming() {
+        var singer = new Singer();
+        singer.Aliases["a ぐぉ"] = "a ぐぉ";
+        singer.Aliases["o ん"] = "o ん";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
+        var current = new Phonemizer.Note { lyric = "gwong", position = 480, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+        Assert.Equal(new[] { "a ぐぉ", "o ん" }, result.Select(p => p.phoneme));
+        Assert.Equal(new[] { 0, 360 }, result.Select(p => p.position));
+    }
+
+    [Theory]
+    [InlineData(false, 480, 480)] // No adjacent neighbour, even if a previous note exists.
+    [InlineData(true, 100, 480)] // Contradictory neighbour input actually leaves a gap.
+    [InlineData(true, 480, 0)] // Do not cross the beginning of the part.
+    public void NoUsablePreviousTailLeavesTheSplitAtItsExistingPositions(bool adjacent, int previousDuration, int currentPosition) {
+        var singer = new Singer();
+        foreach (string alias in new[] { "ぐ", "- ぐ", "a ぐ", "u あ" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = previousDuration };
+        var current = new Phonemizer.Note { lyric = "gwaa", position = currentPosition, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, adjacent ? previous : null, null, new[] { previous }).phonemes;
+        Assert.Equal(new[] { 0, 360 }, result.Select(p => p.position));
+        Assert.All(result, p => Assert.Null(p.error));
+    }
+
+    [Theory]
+    [InlineData("sam")] [InlineData("sap")] [InlineData("jat")] [InlineData("sik")]
+    public void AnticipatedOnsetStillUsesRestartAliasAfterClosedCoda(string previousLyric) {
+        var singer = new Singer();
+        singer.Aliases["- ぐ"] = "- ぐ";
+        singer.Aliases["u あ"] = "u あ";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = previousLyric, position = 0, duration = 480 };
+        var current = new Phonemizer.Note { lyric = "gwaa", position = 480, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+        Assert.Equal(new[] { "- ぐ", "u あ" }, result.Select(p => p.phoneme));
+        Assert.Equal(new[] { -60, 0 }, result.Select(p => p.position));
+    }
+
 }
