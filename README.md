@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.7
+# CantoneseToJapanesePhonemizer v0.1.8
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -50,6 +50,19 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 句首先搜尋平假名 CV，再嘗試 `- CV`（例如 `- ま`）。相連音符及同一音符內的韻尾，依序搜尋「前段日文母音 + CV」、`* CV`、簡單 CV。例如相連的「媽、你、光」可匹配 `- ま`、`a ね + e い`、`i ぐぉ + o ん`（缺拗音時拆成 `i ぐ + u お + o ん`）。這是基本 VCV Alias 搜尋，未包含完整 CVVC 或音源特有的符號規則。
 
 如果仍然沒有輸出，請先確認選中更新後的 `YUEtoJA`，以及音源的 oto.ini 有對應 Alias/WAV。若顯示 error，可查看錯誤訊息中的段落、Alias、tone、color。`maa1` 中的 1 不會改變音符音高或查找的 Alias；詞彙聲調不影響發音成敗。
+
+## Voice color 優先
+
+在 OpenUtau 選擇音軌的 voice color，或為個別 phoneme 設定 voiceColor，即可讓該聲色的錄音優先於 Alias 搜尋順位。以實際 subbank 的 color、音高範圍與 prefix/suffix 判斷，不依「CV／VCV」等名稱猜測格式。
+
+1. 在所選聲色內，按既有 Alias 順序搜尋全部候選（包含 CVVC 韻尾、VCV、* CV、CV）。
+2. 沒有任何可用候選時，才接受 OpenUtau 原有的預設錄音 fallback。
+
+例如所選 CV 聲色有 `ね_CV`，而預設聲色有較早搜尋的 `a ね`，會選 `ね_CV`。m/p/t/k 同理：所選聲色的 `ん_CV` 可優先於預設聲色的 `a m`；同一聲色內仍維持 VC 優先。
+
+每段以自身 index 的 voiceColor 覆寫音軌設定；未指定（null）時繼承音軌預設，明確空字串則使用主聲色與既有搜尋順序。未選非空聲色時，行為與前版相同。toneShift 與 alternate 仍按各段套用。
+
+gw/kw 亦先考慮所選聲色的首段方案：該聲色的拆分錄音可優先於其他聲色的合併拗音。這是逐段偏好，不要求整個音節全部使用同一聲色；所選聲色缺少某段時，該段仍可 fallback。
 
 ## 模組與限制
 

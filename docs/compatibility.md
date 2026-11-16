@@ -88,3 +88,13 @@ BasicJapaneseMapper 的 gw/kw 首選候選只保留拗音，取消原が／か�
 基於 PR #5 合併後 main `5a6272e`。只修改映射與必要的日文母音 context：c 的 a/i/u/e/o 對應ちゃ/ち/ちゅ/ちぇ/ちょ；s + yu 對應す，保留原 Final，因此 syut/syun 繼續產生 t/n 韻尾。
 
 新增ち結尾的 i context，確保 cit 的 VC 為 i t；ちゃ/ちゅ/ちぇ/ちょ 沿用既有小假名 context。cik/cing/cuk/cung 仍使用特殊三段韻母，VC 仍只作用於最後一段。無 Parser、G2P、時間或查找優先序變更。
+
+## v0.1.8：voice color 先於 Alias 順位
+
+基於 PR #6 合併後 main `716214d`。已檢查正式 Core 的 ClassicSinger.TryGetMappedOto：帶 color 的 overload 若指定聲色找不到該 Alias，仍會呼叫不帶聲色的查找並回傳成功。因此不能只看 bool 就判定找到所選聲色。
+
+第一輪對所有候選驗證回傳 UOto.Subbanks，必須有 Color 與所選聲色一致、toneSet 含 note.tone + toneShift、且實際 Alias 等於 Prefix + candidate + Suffix 的 subbank，才視為精確聲色命中。沒有精確命中才用第二輪的原有 singer fallback。缺少 subbank metadata 不會被當成精確命中，但仍可在 fallback 輪使用。
+
+CantoneseToJapanesePhonemizer 使用正式 Phonemizer.GetParentVoiceColor() 取得音軌預設；每個 index 的非 null voiceColor 覆寫它（包含明確空字串）。gw/kw 的合併與拆分首段方案亦在同一聲色輪內比較，不讓其他聲色的合併錄音搶先勝出。
+
+沒有按聲色名稱指定 CV／VCV／CVVC 類型，也沒有新增 VCCV 引擎；只在既有可產生的 Alias 候選之間調整聲色優先級。既有語言解析、映射及時間位置不變。
