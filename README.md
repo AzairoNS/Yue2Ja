@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.8
+# CantoneseToJapanesePhonemizer v0.1.9
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -51,6 +51,19 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 
 如果仍然沒有輸出，請先確認選中更新後的 `YUEtoJA`，以及音源的 oto.ini 有對應 Alias/WAV。若顯示 error，可查看錯誤訊息中的段落、Alias、tone、color。`maa1` 中的 1 不會改變音符音高或查找的 Alias；詞彙聲調不影響發音成敗。
 
+## gw/kw 拆分聲母提前
+
+缺拗音而拆成 `ぐ／く + 母音` 時，如果前面有相連且有足夠長度的音符，`ぐ／く` 會以負的相對位置提前到前音符尾部，母音則放在目前音符的 tick 0，模仿聲母效果。錄音和屬性仍屬於目前音符，無需手動移動音符或歌詞。
+
+- 預設最多提前 60 ticks，且不超過前一音符組「最後一個音符」可用長度的一半。
+- 前字有延長音符時，以最後延長音符限制提前量，避免吃進整個前字。
+- 沒有相連前音符、存在空隙、目前位置為 0 或可用長度不足時，保留舊有拆分位置。
+- 原生 `ぐぁ／ぐぃ／ぐぇ／ぐぉ`、`くぁ／くぃ／くぇ／くぉ` 不提前。
+
+例如目前音符從 tick 480 開始、長度 480，前音符也有足夠長度時：拆分 `gwong` 的相對位置為 `ぐ=-60、 お=0、ん=360`（Alias 可為 `a ぐ / u お / o ん`）；拆分 `gwik` 為 `ぐ=-60、え=0、い=240、i k=360`。第一段仍為 index 0，之後的 voice color／alternate／toneShift 覆寫不變。
+
+這是固定 tick 上限的基本提前，不是依 BPM 換算毫秒、OTO preutter 或 velocity 自動計算的完整聲母時間算法。
+
 ## Voice color 優先
 
 在 OpenUtau 選擇音軌的 voice color，或為個別 phoneme 設定 voiceColor，即可讓該聲色的錄音優先於 Alias 搜尋順位。以實際 subbank 的 color、音高範圍與 prefix/suffix 判斷，不依「CV／VCV」等名稱猜測格式。
@@ -71,7 +84,7 @@ gw/kw 亦先考慮所選聲色的首段方案：該聲色的拆分錄音可優�
 - `CantoneseG2p`：使用 `using Pinyin;` 與 `Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, ...)`。SetUp 批次轉換單字漢字，Process 亦支援獨立漢字呼叫；保留音符欄位及 hint 優先權。不自動選擇多字歌詞的第一個音節。
 - `BasicJapaneseMapper`：將音節映射為 CV 加可選滑音及韻尾（最多四段），保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/c/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
 - `JapaneseAliasResolver`：集中使用 `TryGetMappedOto()`，分別支援每個 phoneme index 的 alternate、voiceColor、toneShift；只回傳確認存在的 `oto.Alias`。
-- `CantoneseTiming`：CV 放於相對 tick 0；每個後續段的預留量為 max(1, min(120, 總長度 / max(3, 段數)))。480 ticks 的三段位置為 0、240、360，四段位置為 0、120、240、360。總長度至少需等於段數。更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
+- `CantoneseTiming`：一般 CV 放於相對 tick 0；可提前的 gw/kw 拆分則將 index 0 放於負位置、index 1 的主母音放於 0。每個後續段的預留量為 max(1, min(120, 總長度 / max(3, 段數)))。480 ticks 的三段位置為 0、240、360，四段位置為 0、120、240、360。總長度至少需等於段數。更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
 - `CantoneseToJapanesePhonemizer`：管理 singer 並串接各模組，以 `Process()` 直接產生 OpenUtau Result。
 
 複合音節現在會輸出多個 Alias，而不是只輸出第一段：

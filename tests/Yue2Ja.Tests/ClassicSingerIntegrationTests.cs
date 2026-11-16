@@ -434,6 +434,51 @@ subbanks:
         }, configuration);
     }
 
+    [Theory]
+    [InlineData("gwaa", "a ぐ|u あ", "-60|0")]
+    [InlineData("kwaa", "a く|u あ", "-60|0")]
+    [InlineData("gwong", "a ぐ|u お|o ん", "-60|0|360")]
+    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|240|360")]
+    public void DiskSplitOnsetOccupiesPreviousTailAndVowelStartsCurrentNote(string lyric, string aliasList, string positions) {
+        var expected = aliasList.Split('|');
+        WithDiskBank(expected, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480, tone = 60 };
+            var current = new Phonemizer.Note { lyric = lyric, position = 480, duration = 480, tone = 60 };
+            var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous });
+            Assert.Equal(expected, result.phonemes.Select(p => p.phoneme));
+            Assert.Equal(positions.Split('|').Select(int.Parse), result.phonemes.Select(p => p.position));
+            Assert.Equal(420, current.position + result.phonemes[0].position);
+            Assert.Equal(480, current.position + result.phonemes[1].position);
+            foreach (var phoneme in result.phonemes) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        });
+    }
+
+    [Fact]
+    public void SelectedColorAndIndexedAttributesRemainOnAnticipatedSplitOnset() {
+        WithDiskBank(new[] { "ぐぉ", "a ぐ2_CV", "お_CV", "ん_CV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var current = new Phonemizer.Note { lyric = "gwong", tone = 60, position = 480, duration = 480,
+                phonemeAttributes = new[] {
+                    new Phonemizer.PhonemeAttributes { index = 0, voiceColor = "CV", alternate = 2, toneShift = 12 },
+                    new Phonemizer.PhonemeAttributes { index = 1, voiceColor = "CV" },
+                    new Phonemizer.PhonemeAttributes { index = 2, voiceColor = "CV" },
+                } };
+            var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
+            var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+            Assert.Equal(new[] { "a ぐ2_CV", "お_CV", "ん_CV" }, result.Select(p => p.phoneme));
+            Assert.Equal(new[] { -60, 0, 360 }, result.Select(p => p.position));
+            Assert.Equal(new[] { 0, 1, 2 }, result.Select(p => p.index!.Value));
+            Assert.All(result, p => Assert.Null(p.error));
+        }, MixedColorConfiguration);
+    }
+
     private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test, string? configuration = null) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-restart-" + Guid.NewGuid().ToString("N"));

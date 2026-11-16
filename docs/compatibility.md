@@ -98,3 +98,13 @@ BasicJapaneseMapper 的 gw/kw 首選候選只保留拗音，取消原が／か�
 CantoneseToJapanesePhonemizer 使用正式 Phonemizer.GetParentVoiceColor() 取得音軌預設；每個 index 的非 null voiceColor 覆寫它（包含明確空字串）。gw/kw 的合併與拆分首段方案亦在同一聲色輪內比較，不讓其他聲色的合併錄音搶先勝出。
 
 沒有按聲色名稱指定 CV／VCV／CVVC 類型，也沒有新增 VCCV 引擎；只在既有可產生的 Alias 候選之間調整聲色優先級。既有語言解析、映射及時間位置不變。
+
+## v0.1.9：拆分 gw/kw 的負位置聲母
+
+基於 main `230d776`，保留使用者新增的 ng→な行映射。官方 JapanesePresampPhonemizer 已使用負的 phoneme.position 插入聲母，PhonemizerRunner 會加回音符起點並以後音符的提前位置調整前音符組尾端；本版沿用該 Result API，不直接更改前音符或核心。
+
+只有真正選中的拆分方案會啟用提前，不能憑 OTO Alias 的前綴／後綴字串推測。提前量為 min(60, 可用前音符長度/2)，使用 prevs 的最後延長音符，沒有 prevs 時才使用 prevNeighbour。驗證其結束位置涵蓋目前起點，且目前位置大於 0；無安全空間則維持舊位置。
+
+提前時 index 0 的 ぐ/く 保留負位置；index 1 的主母音為 0；滑音及韻尾用當前音符組內的段數計算尾端預留。提前段不計入當前音符所需的最少 ticks，故三個音符內段落可放入 3 ticks，而聲母位於前音符尾部。普通／原生拗音的舊時間不變。
+
+只檢查了正式核心的負位置及 endPushback 流程；測試直接呼叫 Process 與 ClassicSinger，不宣稱已測試完整 GUI renderer 或 PhonemizerRunner 的背景執行流程。
