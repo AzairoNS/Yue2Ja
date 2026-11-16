@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.9
+# CantoneseToJapanesePhonemizer v0.1.10
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
@@ -60,9 +60,24 @@ dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/p
 - 沒有相連前音符、存在空隙、目前位置為 0 或可用長度不足時，保留舊有拆分位置。
 - 原生 `ぐぁ／ぐぃ／ぐぇ／ぐぉ`、`くぁ／くぃ／くぇ／くぉ` 不提前。
 
-例如目前音符從 tick 480 開始、長度 480，前音符也有足夠長度時：拆分 `gwong` 的相對位置為 `ぐ=-60、 お=0、ん=360`（Alias 可為 `a ぐ / u お / o ん`）；拆分 `gwik` 為 `ぐ=-60、え=0、い=240、i k=360`。第一段仍為 index 0，之後的 voice color／alternate／toneShift 覆寫不變。
+例如目前音符從 tick 480 開始、長度 480，前音符也有足夠長度時：拆分 `gwong` 的相對位置為 `ぐ=-60、 お=0、ん=360`（Alias 可為 `a ぐ / u お / o ん`）；拆分 `gwik` 為 `ぐ=-60、え=0、い=180、i k=360`。第一段仍為 index 0，之後的 voice color／alternate／toneShift 覆寫不變。
 
 這是固定 tick 上限的基本提前，不是依 BPM 換算毫秒、OTO preutter 或 velocity 自動計算的完整聲母時間算法。
+
+## 韻母預設時間比例
+
+以音符組（包括延長音符）的有效韻母長度計算：
+
+| 韻母 | 預設比例 | 480 ticks 範例（各段長度） |
+| --- | --- | --- |
+| ai / au / am / an / ang / ap / at / ak | 前段 1/3、後段 2/3 | 160 + 320 |
+| ik / ing / uk / ung | k/ng 約 1/4，其餘由 e–i/o–u 平分 | 180 + 180 + 120 |
+
+因此 `sam` 的尾段從 tick 160 開始；`sik` 的三段起點為 0、180、360。720 ticks 的 `sik` 則為 0、270、540，韻尾長度 180，不受舊 120 ticks 上限限制。
+
+`aai／aau／aam／aan／aang／aap／aat／aak` 等 aa 系列及其他韻母維持舊設定。比例只套用於韻母：已提前的 `ぐ／く` 不佔比例；未能提前時，先保留其原有音符內長度，再對剩餘韻母套比例。例如未提前的 gwik 在 480 ticks 為 0、120、255、390，提前時則為 -60、0、180、360。
+
+tick 必須是整數，因此會向下取整並讓餘數留給後段，且每段至少保留 1 tick。極短音符仍須滿足原本的最少段數限制。
 
 ## Voice color 優先
 
@@ -84,7 +99,7 @@ gw/kw 亦先考慮所選聲色的首段方案：該聲色的拆分錄音可優�
 - `CantoneseG2p`：使用 `using Pinyin;` 與 `Jyutping.Instance.HanziToPinyin(..., CanTone.Style.NORMAL, ...)`。SetUp 批次轉換單字漢字，Process 亦支援獨立漢字呼叫；保留音符欄位及 hint 優先權。不自動選擇多字歌詞的第一個音節。
 - `BasicJapaneseMapper`：將音節映射為 CV 加可選滑音及韻尾（最多四段），保留雙元音的 i/u 及鼻音／塞音韻尾。仍只涵蓋零聲母及 m/n/s/c/z/j/g/k、gw/kw 的粗略 CV 映射；聲調不影響 Alias，不是完整粵語發音引擎。
 - `JapaneseAliasResolver`：集中使用 `TryGetMappedOto()`，分別支援每個 phoneme index 的 alternate、voiceColor、toneShift；只回傳確認存在的 `oto.Alias`。
-- `CantoneseTiming`：一般 CV 放於相對 tick 0；可提前的 gw/kw 拆分則將 index 0 放於負位置、index 1 的主母音放於 0。每個後續段的預留量為 max(1, min(120, 總長度 / max(3, 段數)))。480 ticks 的三段位置為 0、240、360，四段位置為 0、120、240、360。總長度至少需等於段數。更短或非法長度會安全失敗。這只是基本分段位置，尚非依 OTO／毫秒調整的 KOtoJA 韻尾策略。
+- `CantoneseTiming`：先計算一般時間位置，針對指定韻母套用上方比例；其餘保留最多 120 ticks 的既有尾段預留。拆分 gw/kw 的提前量不變，所有位置均相對目前音符起點。
 - `CantoneseToJapanesePhonemizer`：管理 singer 並串接各模組，以 `Process()` 直接產生 OpenUtau Result。
 
 複合音節現在會輸出多個 Alias，而不是只輸出第一段：
