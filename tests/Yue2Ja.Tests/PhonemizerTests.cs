@@ -12,7 +12,16 @@ public class PhonemizerTests {
         public readonly Dictionary<string, string> Aliases = new();
         public override bool TryGetMappedOto(string phoneme, int tone, string color, out UOto oto) {
             Requests.Add((phoneme, tone, color));
-            if (Aliases.TryGetValue(phoneme, out var mapped)) { oto = UOto.OfDummy(mapped); return true; }
+            if (Aliases.TryGetValue(phoneme, out var mapped)) {
+                oto = UOto.OfDummy(mapped);
+                if (!string.IsNullOrEmpty(color) && mapped.StartsWith(phoneme, StringComparison.Ordinal)) {
+                    var bank = new OpenUtau.Classic.Subbank { Color = color, Prefix = "", Suffix = mapped[phoneme.Length..],
+                        ToneRanges = new[] { "C1-B7" } };
+                    oto = new UOto(new OpenUtau.Classic.Oto { Alias = mapped, Phonetic = phoneme },
+                        new UOtoSet(new OpenUtau.Classic.OtoSet { Name = "" }, ""), new[] { new USubbank(bank) });
+                }
+                return true;
+            }
             oto = null!;
             return false;
         }

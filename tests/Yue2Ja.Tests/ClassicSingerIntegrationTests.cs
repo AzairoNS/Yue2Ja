@@ -265,13 +265,182 @@ public class ClassicSingerIntegrationTests {
         });
     }
 
-    private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test) {
+    private const string MixedColorConfiguration = """
+text_file_encoding: utf-8
+subbanks:
+- color: ""
+  prefix: ""
+  suffix: ""
+  tone_ranges: [C1-B7]
+- color: CV
+  prefix: ""
+  suffix: _CV
+  tone_ranges: [C1-B7]
+- color: VCV
+  prefix: ""
+  suffix: _VCV
+  tone_ranges: [C1-B7]
+- color: CVVC
+  prefix: ""
+  suffix: _CVVC
+  tone_ranges: [C1-B7]
+""";
+
+    [Theory]
+    [InlineData("CV", "ね_CV", "い_CV")]
+    [InlineData("VCV", "a ね_VCV", "e い_VCV")]
+    [InlineData("missing-color", "a ね", "e い")]
+    [InlineData("", "a ね", "e い")]
+    public void SelectedColorPrecedesAliasOrderAndMissingColorStillFallsBack(string color, string onset, string tail) {
+        WithDiskBank(new[] { "a ね", "e い", "ね_CV", "い_CV", "a ね_VCV", "e い_VCV" }, singer => {
+            // Prove the host API reports success even though this is a default-color fallback.
+            Assert.True(singer.TryGetMappedOto("a ね", 60, "CV", out var hostFallback));
+            Assert.Equal("a ね", hostFallback.Alias);
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "nei", duration = 480, tone = 60,
+                phonemeAttributes = new[] {
+                    new Phonemizer.PhonemeAttributes { index = 0, voiceColor = color },
+                    new Phonemizer.PhonemeAttributes { index = 1, voiceColor = color },
+                } };
+            var previous = new Phonemizer.Note { lyric = "maa" };
+            var result = plugin.Process(new[] { note }, previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { onset, tail }, result.phonemes.Select(p => p.phoneme));
+            Assert.All(result.phonemes, p => Assert.Null(p.error));
+        }, MixedColorConfiguration);
+    }
+
+    [Theory]
+    [InlineData("CV", "さ_CV", "ん_CV")]
+    [InlineData("VCV", "さ_VCV", "a ん_VCV")]
+    [InlineData("CVVC", "さ_CVVC", "a m_CVVC")]
+    public void SelectedColorAlsoPrecedesVcCodaPriority(string color, string onset, string tail) {
+        WithDiskBank(new[] { "さ", "a m", "さ_CV", "ん_CV", "さ_VCV", "a ん_VCV", "さ_CVVC", "a m_CVVC" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "sam", duration = 480, tone = 60,
+                phonemeAttributes = new[] {
+                    new Phonemizer.PhonemeAttributes { index = 0, voiceColor = color },
+                    new Phonemizer.PhonemeAttributes { index = 1, voiceColor = color },
+                } };
+            var result = plugin.Process(new[] { note }, null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { onset, tail }, result.phonemes.Select(p => p.phoneme));
+        }, MixedColorConfiguration);
+    }
+
+    [Theory]
+    [InlineData(null, "い_CV")]
+    [InlineData("VCV", "e い_VCV")]
+    [InlineData("", "e い")]
+    public void TrackColorIsInheritedUnlessPerSegmentColorOverridesIt(string? tailColor, string expectedTail) {
+        WithDiskBank(new[] { "a ね", "e い", "ね_CV", "い_CV", "e い_VCV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var track = new OpenUtau.Core.Ustx.UTrack("color test") {
+                VoiceColorExp = new OpenUtau.Core.Ustx.UExpressionDescriptor("voice color", "clr", false,
+                    new[] { "", "CV", "VCV" }) { CustomDefaultValue = 1 },
+            };
+            var note = new Phonemizer.Note { lyric = "nei", duration = 480, tone = 60,
+                phonemeAttributes = new[] { new Phonemizer.PhonemeAttributes { index = 1, voiceColor = tailColor } } };
+            plugin.SetUp(new[] { new[] { note } }, new OpenUtau.Core.Ustx.UProject(), track);
+            var previous = new Phonemizer.Note { lyric = "maa" };
+            var result = plugin.Process(new[] { note }, previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { "ね_CV", expectedTail }, result.phonemes.Select(p => p.phoneme));
+        }, MixedColorConfiguration);
+    }
+
+    [Fact]
+    public void SelectedColorBaseAliasBeatsOtherColorAlternateWithTailOverrides() {
+        WithDiskBank(new[] { "さ_CVVC", "a m2", "ん_CV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "sam", duration = 480, tone = 60,
+                phonemeAttributes = new[] {
+                    new Phonemizer.PhonemeAttributes { index = 1, voiceColor = "CV", alternate = 2, toneShift = 12 },
+                    new Phonemizer.PhonemeAttributes { index = 0, voiceColor = "CVVC" },
+                } };
+            var result = plugin.Process(new[] { note }, null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { "さ_CVVC", "ん_CV" }, result.phonemes.Select(p => p.phoneme));
+        }, MixedColorConfiguration);
+    }
+
+    [Fact]
+    public void SelectedColorSplitOnsetBeatsOtherColorNativeKana() {
+        WithDiskBank(new[] { "ぐぉ", "ぐ_CV", "お_CV", "ん_CV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "gwong", duration = 480, tone = 60,
+                phonemeAttributes = Enumerable.Range(0, 3).Select(i => new Phonemizer.PhonemeAttributes { index = i, voiceColor = "CV" }).ToArray() };
+            var result = plugin.Process(new[] { note }, null, null, null, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(new[] { "ぐ_CV", "お_CV", "ん_CV" }, result.phonemes.Select(p => p.phoneme));
+        }, MixedColorConfiguration);
+    }
+
+    [Theory]
+    [InlineData(0, "ま_HIGH")]
+    [InlineData(-24, "a ま_LOW")]
+    public void ExactColorPassChecksShiftedPitchRangeAndPrefixSuffix(int shift, string expected) {
+        const string configuration = """
+text_file_encoding: utf-8
+subbanks:
+- color: ""
+  prefix: ""
+  suffix: ""
+  tone_ranges: [C1-B7]
+- color: CV
+  prefix: ""
+  suffix: _LOW
+  tone_ranges: [C1-B3]
+- color: CV
+  prefix: ""
+  suffix: _HIGH
+  tone_ranges: [C4-B7]
+""";
+        WithDiskBank(new[] { "a ま", "a ま_LOW", "ま_HIGH" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "maa", duration = 480, tone = 60,
+                phonemeAttributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, voiceColor = "CV", toneShift = shift } } };
+            var previous = new Phonemizer.Note { lyric = "maa" };
+            var result = plugin.Process(new[] { note }, previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal(expected, Assert.Single(result.phonemes).phoneme);
+            Assert.Null(result.phonemes[0].error);
+        }, configuration);
+    }
+
+    [Fact]
+    public void SelectedColorSupportsBothPrefixAndSuffix() {
+        const string configuration = """
+text_file_encoding: utf-8
+subbanks:
+- color: ""
+  prefix: ""
+  suffix: ""
+  tone_ranges: [C1-B7]
+- color: my-cv-color
+  prefix: cv_
+  suffix: _C4
+  tone_ranges: [C1-B7]
+""";
+        WithDiskBank(new[] { "a ま", "cv_ま_C4" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "maa", duration = 480, tone = 60,
+                phonemeAttributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, voiceColor = "my-cv-color" } } };
+            var previous = new Phonemizer.Note { lyric = "maa" };
+            var result = plugin.Process(new[] { note }, previous, null, previous, null, Array.Empty<Phonemizer.Note>());
+            Assert.Equal("cv_ま_C4", Assert.Single(result.phonemes).phoneme);
+            Assert.Null(result.phonemes[0].error);
+        }, configuration);
+    }
+
+    private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test, string? configuration = null) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-restart-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try {
             File.WriteAllText(Path.Combine(directory, "character.txt"), "name=restart and split fixture\n", new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(directory, "character.yaml"), "text_file_encoding: utf-8\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(directory, "character.yaml"), configuration ?? "text_file_encoding: utf-8\n", new UTF8Encoding(false));
             WritePcmFixture(Path.Combine(directory, "sample.wav"));
             File.WriteAllLines(Path.Combine(directory, "oto.ini"),
                 aliases.Distinct().Select(a => $"sample.wav={a},0,100,-400,50,20"), new UTF8Encoding(false));

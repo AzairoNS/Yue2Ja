@@ -39,21 +39,35 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
                 }
             }
         }
+        string parentVoiceColor = GetParentVoiceColor();
         var segments = BasicJapaneseMapper.GetSegments(syllable);
         if (segments.Count == 0 || duration < segments.Count) return CantoneseTiming.Empty;
-        // Only missing the combined onset triggers splitting. A later missing alias
-        // must remain an error instead of silently replacing a valid combined onset.
-        bool foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
-            prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
-            out var firstAlias, out var firstEnding, out var attempted);
-        if (!foundFirst && BasicJapaneseMapper.CanSplitLabialized(syllable)) {
-            string preferredAttempts = attempted;
-            segments = BasicJapaneseMapper.GetSegments(syllable, splitLabialized: true);
-            if (duration < segments.Count) return CantoneseTiming.Failure($"Yue2Ja: '{input}' is too short for its split onset.");
+        string firstAlias = "";
+        string? firstEnding = null;
+        string attempted = "";
+        bool foundFirst = false;
+        string selectedColor = note.phonemeAttributes?.FirstOrDefault(a => a.index == 0).voiceColor ?? parentVoiceColor;
+        var onsetPasses = string.IsNullOrEmpty(selectedColor)
+            ? new[] { VoiceColorSearch.Fallback }
+            : new[] { VoiceColorSearch.SelectedOnly, VoiceColorSearch.Fallback };
+        foreach (var colorSearch in onsetPasses) {
+            segments = BasicJapaneseMapper.GetSegments(syllable);
             foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
                 prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
-                out firstAlias, out firstEnding, out attempted);
-            attempted = preferredAttempts + "; split onset: " + attempted;
+                parentVoiceColor, colorSearch, out firstAlias, out firstEnding, out attempted);
+            if (foundFirst) break;
+            if (BasicJapaneseMapper.CanSplitLabialized(syllable)) {
+                string preferredAttempts = attempted;
+                var splitSegments = BasicJapaneseMapper.GetSegments(syllable, splitLabialized: true);
+                if (duration >= splitSegments.Count) {
+                    foundFirst = JapaneseAliasResolver.TryResolve(singer, splitSegments[0], note, 0,
+                        prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,
+                        parentVoiceColor, colorSearch, out firstAlias, out firstEnding, out attempted);
+                    if (foundFirst) segments = splitSegments;
+                }
+                attempted = preferredAttempts + "; split onset: " + attempted;
+                if (foundFirst) break;
+            }
         }
         if (!foundFirst) return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment 1: no recording found. Tried {attempted}");
         var aliases = new string[segments.Count];
@@ -62,7 +76,7 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
         for (int i = 1; i < segments.Count; i++) {
             if (!JapaneseAliasResolver.TryResolve(singer, segments[i], note, i, false, previousVowel,
                 i == segments.Count - 1 ? syllable.Final : null, aliasSettings, false,
-                out aliases[i], out var endingVowel, out attempted)) {
+                parentVoiceColor, VoiceColorSearch.PreferSelected, out aliases[i], out var endingVowel, out attempted)) {
                 return CantoneseTiming.Failure($"Yue2Ja: '{input}', segment {i + 1}: no recording found. Tried {attempted}");
             }
             previousVowel = endingVowel;
