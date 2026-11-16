@@ -108,3 +108,11 @@ CantoneseToJapanesePhonemizer 使用正式 Phonemizer.GetParentVoiceColor() 取�
 提前時 index 0 的 ぐ/く 保留負位置；index 1 的主母音為 0；滑音及韻尾用當前音符組內的段數計算尾端預留。提前段不計入當前音符所需的最少 ticks，故三個音符內段落可放入 3 ticks，而聲母位於前音符尾部。普通／原生拗音的舊時間不變。
 
 只檢查了正式核心的負位置及 endPushback 流程；測試直接呼叫 Process 與 ClassicSinger，不宣稱已測試完整 GUI renderer 或 PhonemizerRunner 的背景執行流程。
+
+## v0.1.10：韻母時間比例
+
+基於 main `c717b9a`（PR #8 已合併）。CantoneseTiming.Place 接收 Parser 已正規化的原始 Rime 及實際 gw/kw 拆分標記，不從 OTO Alias 猜測韻母或段數。
+
+ai/au/am/an/ang/ap/at/ak 的兩段韻母將分界設在有效長度的 1/3；ik/ing/uk/ung 的三段韻母先取約 1/4 給尾段，其餘分成兩個相近的母音段。整數運算向下取整、後段吸收餘數，每段至少 1 tick。這兩類不用 120 ticks 尾段上限；其他韻母沿用舊配置。
+
+gw/kw 的提前／音符內聲母不計入有效韻母長度；未提前時，沿用聲母既有時間後，對剩餘部分套比例。沒有變更錄音選擇、聲色、覆寫 index 或前音符邊界算法。

@@ -183,7 +183,7 @@ public class ClassicSingerIntegrationTests {
             var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
                 null, null, null, null, Array.Empty<Phonemizer.Note>());
             Assert.Equal(new[] { "- " + cv, glide, final }, result.phonemes.Select(p => p.phoneme));
-            Assert.Equal(new[] { 0, 240, 360 }, result.phonemes.Select(p => p.position));
+            Assert.Equal(new[] { 0, 180, 360 }, result.phonemes.Select(p => p.position));
             foreach (var phoneme in result.phonemes) {
                 Assert.Null(phoneme.error);
                 Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
@@ -438,7 +438,7 @@ subbanks:
     [InlineData("gwaa", "a ぐ|u あ", "-60|0")]
     [InlineData("kwaa", "a く|u あ", "-60|0")]
     [InlineData("gwong", "a ぐ|u お|o ん", "-60|0|360")]
-    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|240|360")]
+    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|180|360")]
     public void DiskSplitOnsetOccupiesPreviousTailAndVowelStartsCurrentNote(string lyric, string aliasList, string positions) {
         var expected = aliasList.Split('|');
         WithDiskBank(expected, singer => {
@@ -477,6 +477,30 @@ subbanks:
             Assert.Equal(new[] { 0, 1, 2 }, result.Select(p => p.index!.Value));
             Assert.All(result, p => Assert.Null(p.error));
         }, MixedColorConfiguration);
+    }
+
+    [Theory]
+    [InlineData("sam", "さ|a m", "0|160")]
+    [InlineData("sat", "さ|a t", "0|160")]
+    [InlineData("sik", "せ|e い|i k", "0|180|360")]
+    [InlineData("sing", "せ|e い|i ん", "0|180|360")]
+    [InlineData("suk", "そ|o う|u k", "0|180|360")]
+    [InlineData("sung", "そ|o う|u ん", "0|180|360")]
+    public void DiskAliasSequencesUseRequestedRimeRatios(string lyric, string aliasList, string positions) {
+        var expected = aliasList.Split('|');
+        WithDiskBank(expected, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var result = plugin.Process(new[] { new Phonemizer.Note { lyric = lyric, tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes;
+            Assert.Equal(expected, result.Select(p => p.phoneme));
+            Assert.Equal(positions.Split('|').Select(int.Parse), result.Select(p => p.position));
+            foreach (var phoneme in result) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        });
     }
 
     private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test, string? configuration = null) {

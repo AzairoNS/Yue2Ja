@@ -4,17 +4,31 @@ namespace Yue2Ja;
 
 // Basic tick placement only; not KOtoJA-style consonant/OTO timing.
 internal static class CantoneseTiming {
-    // Reserve up to 120 ticks per trailing segment (glide/final), normally at most
-    // one third of the group each. Process ensures at least one tick per segment.
-    public static Phonemizer.Result Place(IReadOnlyList<string> aliases, int duration, int splitOnsetLead = 0) {
+    // Start with legacy placement for untargeted rimes and any in-note split onset.
+    // Process ensures enough ticks for every in-note segment.
+    public static Phonemizer.Result Place(IReadOnlyList<string> aliases, int duration,
+        string rime, bool splitOnset, int splitOnsetLead = 0) {
         int nucleusIndex = splitOnsetLead > 0 ? 1 : 0;
         int inNoteSegments = aliases.Count - nucleusIndex;
-        int finalLength = Math.Max(1, Math.Min(120, duration / Math.Max(3, inNoteSegments)));
+        int legacyTailLength = Math.Max(1, Math.Min(120, duration / Math.Max(3, inNoteSegments)));
+        var positions = Enumerable.Range(0, aliases.Count).Select(i => i < nucleusIndex ? -splitOnsetLead
+            : i == nucleusIndex ? 0 : duration - legacyTailLength * (aliases.Count - i)).ToArray();
+        // Ratios apply to the rime after a split ぐ/く, not to that onset itself.
+        int rimeIndex = splitOnset ? 1 : 0;
+        int rimeStart = positions[rimeIndex];
+        int rimeDuration = duration - rimeStart;
+        int rimeSegments = aliases.Count - rimeIndex;
+        if (rimeSegments == 2 && (rime is "ai" or "au" or "am" or "an" or "ang" or "ap" or "at" or "ak")) {
+            positions[rimeIndex + 1] = rimeStart + Math.Clamp(rimeDuration / 3, 1, rimeDuration - 1);
+        } else if (rimeSegments == 3 && (rime is "ik" or "ing" or "uk" or "ung")) {
+            int codaLength = Math.Clamp(rimeDuration / 4, 1, rimeDuration - 2);
+            int vowelLength = rimeDuration - codaLength;
+            positions[rimeIndex + 1] = rimeStart + vowelLength / 2;
+            positions[rimeIndex + 2] = rimeStart + vowelLength;
+        }
         return new() {
             phonemes = aliases.Select((alias, i) => new Phonemizer.Phoneme {
-                index = i, phoneme = alias,
-                position = i < nucleusIndex ? -splitOnsetLead
-                    : i == nucleusIndex ? 0 : duration - finalLength * (aliases.Count - i),
+                index = i, phoneme = alias, position = positions[i],
             }).ToArray(),
         };
     }

@@ -46,18 +46,18 @@ public class PhonemizerTests {
     }
 
     [Theory]
-    [InlineData("maa1", "ま", null)] [InlineData("maa", "ま", null)]
-    [InlineData("媽", "ま", null)] [InlineData("妈", "ま", null)] [InlineData("嗎", "ま", null)]
-    [InlineData("maa7", "ま", null)] [InlineData("sak2", "さ", "く")]
-    [InlineData("nei5", "ね", "い")] [InlineData("你", "ね", "い")]
-    [InlineData("gwong2", "ぐぉ", "ん")] [InlineData("光", "ぐぉ", "ん")]
-    [InlineData("syu1", "す", null)] [InlineData("soeng2", "そ", "ん")]
-    [InlineData("zoek3", "ぞ", "く")] [InlineData("sam1", "さ", "ん")]
-    [InlineData("san1", "さ", "ん")] [InlineData("sang1", "さ", "ん")]
-    [InlineData("sap6", "さ", "ぷ")] [InlineData("jat1", "や", "と")]
-    [InlineData("sak6", "さ", "く")] [InlineData("m4", "ん", null)]
-    [InlineData("ng5", "ん", null)] [InlineData("sau", "さ", "う")]
-    public void EmitsEveryConfirmedSegment(string text, string candidate, string? final) {
+    [InlineData("maa1", "ま", null, 360)] [InlineData("maa", "ま", null, 360)]
+    [InlineData("媽", "ま", null, 360)] [InlineData("妈", "ま", null, 360)] [InlineData("嗎", "ま", null, 360)]
+    [InlineData("maa7", "ま", null, 360)] [InlineData("sak2", "さ", "く", 160)]
+    [InlineData("nei5", "ね", "い", 360)] [InlineData("你", "ね", "い", 360)]
+    [InlineData("gwong2", "ぐぉ", "ん", 360)] [InlineData("光", "ぐぉ", "ん", 360)]
+    [InlineData("syu1", "す", null, 360)] [InlineData("soeng2", "そ", "ん", 360)]
+    [InlineData("zoek3", "ぞ", "く", 360)] [InlineData("sam1", "さ", "ん", 160)]
+    [InlineData("san1", "さ", "ん", 160)] [InlineData("sang1", "さ", "ん", 160)]
+    [InlineData("sap6", "さ", "ぷ", 160)] [InlineData("jat1", "や", "と", 160)]
+    [InlineData("sak6", "さ", "く", 160)] [InlineData("m4", "ん", null, 360)]
+    [InlineData("ng5", "ん", null, 360)] [InlineData("sau", "さ", "う", 160)]
+    public void EmitsEveryConfirmedSegment(string text, string candidate, string? final, int tailPosition) {
         var singer = new Singer();
         singer.Aliases[candidate] = candidate + "C4";
         if (final is not null) singer.Aliases[final] = final + "C4";
@@ -72,7 +72,7 @@ public class PhonemizerTests {
         Assert.Contains((candidate, 60, ""), singer.Requests);
         if (final is not null) {
             Assert.Equal(final + "C4", phonemes[1].phoneme);
-            Assert.Equal(360, phonemes[1].position);
+            Assert.Equal(tailPosition, phonemes[1].position);
             Assert.Equal(1, phonemes[1].index);
             Assert.Contains((final, 60, ""), singer.Requests);
         }
@@ -441,7 +441,7 @@ public class PhonemizerTests {
         var result = Run(plugin, lyric).phonemes;
         Assert.Equal(new[] { cv, joinedGlide, final }, result.Select(p => p.phoneme));
         Assert.Equal(new[] { 0, 1, 2 }, result.Select(p => p.index!.Value));
-        Assert.Equal(new[] { 0, 240, 360 }, result.Select(p => p.position));
+        Assert.Equal(new[] { 0, 180, 360 }, result.Select(p => p.position));
         Assert.All(result, p => Assert.Null(p.error));
     }
 
@@ -465,7 +465,7 @@ public class PhonemizerTests {
     }
 
     [Theory]
-    [InlineData(480, 240, 360)] [InlineData(3, 1, 2)] [InlineData(30, 10, 20)]
+    [InlineData(480, 180, 360)] [InlineData(3, 1, 2)] [InlineData(30, 11, 23)]
     public void ThreeSegmentTimingIsDistinctAndWithinTheNote(int duration, int glidePosition, int finalPosition) {
         var singer = new Singer();
         foreach (string alias in new[] { "せ", "い", "ん" }) singer.Aliases[alias] = alias;
@@ -544,10 +544,10 @@ public class PhonemizerTests {
     }
 
     [Theory]
-    [InlineData(480, 0, 120, 240, 360)]
-    [InlineData(240, 0, 60, 120, 180)]
+    [InlineData(480, 0, 120, 255, 390)]
+    [InlineData(240, 0, 60, 127, 195)]
     [InlineData(4, 0, 1, 2, 3)]
-    [InlineData(480, 240, 360, 480, 600)]
+    [InlineData(480, 240, 360, 495, 630)]
     public void SplitOnsetPlusSpecialRimeHasFourDistinctSegments(int duration, int extenderDuration,
         int vowelPosition, int glidePosition, int codaPosition) {
         var singer = new Singer();
@@ -622,7 +622,7 @@ public class PhonemizerTests {
         plugin.SetSinger(singer);
         var result = Run(plugin, lyric).phonemes;
         Assert.Equal(new[] { cv, glide, tail }, result.Select(p => p.phoneme));
-        Assert.Equal(new[] { 0, 240, 360 }, result.Select(p => p.position));
+        Assert.Equal(new[] { 0, 180, 360 }, result.Select(p => p.position));
         Assert.All(result, p => Assert.Null(p.error));
     }
 
@@ -643,7 +643,7 @@ public class PhonemizerTests {
     [InlineData("gwaa", "a ぐ|u あ", "-60|0")]
     [InlineData("kwaa", "a く|u あ", "-60|0")]
     [InlineData("gwong", "a ぐ|u お|o ん", "-60|0|360")]
-    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|240|360")]
+    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|180|360")]
     public void SplitLabializedOnsetIsAnticipatedAndNucleusStartsAtZero(string lyric, string expectedAliases, string positions) {
         var expected = expectedAliases.Split('|');
         var singer = new Singer();
@@ -689,7 +689,7 @@ public class PhonemizerTests {
             new Phonemizer.Note { lyric = "+", tone = 60, position = 984, duration = 240 },
         };
         var result = plugin.Process(notes, previous, null, previous, null, new[] { previous, lastExtender }).phonemes;
-        Assert.Equal(new[] { -12, 0, 480, 600 }, result.Select(p => p.position));
+        Assert.Equal(new[] { -12, 0, 270, 540 }, result.Select(p => p.position));
         Assert.All(result, p => Assert.Null(p.error));
     }
 
@@ -749,6 +749,71 @@ public class PhonemizerTests {
         var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
         Assert.Equal(new[] { "- ぐ", "u あ" }, result.Select(p => p.phoneme));
         Assert.Equal(new[] { -60, 0 }, result.Select(p => p.position));
+    }
+
+    [Theory]
+    [InlineData("sai", "saai", "い")]
+    [InlineData("sau", "saau", "う")]
+    [InlineData("sam", "saam", "a m")]
+    [InlineData("san", "saan", "ん")]
+    [InlineData("sang", "saang", "ん")]
+    [InlineData("sap", "saap", "a p")]
+    [InlineData("sat", "saat", "a t")]
+    [InlineData("sak", "saak", "a k")]
+    public void ShortARimesUseOneThirdTwoThirdsButLongAaKeepsLegacyTiming(string lyric, string longLyric, string tail) {
+        var singer = new Singer();
+        singer.Aliases["さ"] = "さ";
+        singer.Aliases[tail] = tail;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        foreach (var scenario in new[] { (480, 0, 160), (480, 240, 240), (3, 0, 1), (2, 0, 1), (5, 0, 1) }) {
+            var notes = new List<Phonemizer.Note> {
+                new() { lyric = lyric, duration = scenario.Item1, tone = 60 },
+            };
+            if (scenario.Item2 > 0) notes.Add(new() { lyric = "+", duration = scenario.Item2, tone = 60 });
+            var result = plugin.Process(notes.ToArray(), null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes;
+            Assert.Equal(new[] { "さ", tail }, result.Select(p => p.phoneme));
+            Assert.Equal(new[] { 0, scenario.Item3 }, result.Select(p => p.position));
+            Assert.All(result, p => Assert.Null(p.error));
+        }
+        Assert.Equal(new[] { 0, 360 }, Run(plugin, longLyric).phonemes.Select(p => p.position));
+    }
+
+    [Theory]
+    [InlineData("sik", "せ", "い", "i k")]
+    [InlineData("sing", "せ", "い", "ん")]
+    [InlineData("suk", "そ", "う", "u k")]
+    [InlineData("sung", "そ", "う", "ん")]
+    public void SpecialRimesReserveAQuarterAndSplitRemainingVowelsEqually(string lyric, string cv, string glide, string tail) {
+        var singer = new Singer();
+        foreach (string alias in new[] { cv, glide, tail }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        foreach (var scenario in new[] { (480, 0, 180, 360), (480, 240, 270, 540),
+            (960, 0, 360, 720), (30, 0, 11, 23), (5, 0, 2, 4), (3, 0, 1, 2) }) {
+            var notes = new List<Phonemizer.Note> { new() { lyric = lyric, duration = scenario.Item1, tone = 60 } };
+            if (scenario.Item2 > 0) notes.Add(new() { lyric = "+", duration = scenario.Item2, tone = 60 });
+            var result = plugin.Process(notes.ToArray(), null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes;
+            Assert.Equal(new[] { cv, glide, tail }, result.Select(p => p.phoneme));
+            Assert.Equal(new[] { 0, scenario.Item3, scenario.Item4 }, result.Select(p => p.position));
+            Assert.All(result, p => Assert.Null(p.error));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "0|240|320")]
+    [InlineData(true, "-60|0|160")]
+    public void ARimeRatioExcludesTheSplitGwOnset(bool anticipated, string positions) {
+        var singer = new Singer();
+        foreach (string alias in new[] { "ぐ", "a ぐ", "u あ", "a い" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
+        var current = new Phonemizer.Note { lyric = "gwai", position = 480, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, anticipated ? previous : null, null,
+            anticipated ? previous : null, null, anticipated ? new[] { previous } : Array.Empty<Phonemizer.Note>()).phonemes;
+        Assert.Equal(anticipated ? new[] { "a ぐ", "u あ", "a い" } : new[] { "ぐ", "u あ", "a い" }, result.Select(p => p.phoneme));
+        Assert.Equal(positions.Split('|').Select(int.Parse), result.Select(p => p.position));
     }
 
 }

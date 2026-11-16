@@ -87,6 +87,6 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
             }
             previousVowel = endingVowel;
         }
-        return CantoneseTiming.Place(aliases, (int)duration, splitOnset ? availableOnsetLead : 0);
+        return CantoneseTiming.Place(aliases, (int)duration, syllable.Rime, splitOnset, splitOnset ? availableOnsetLead : 0);
     }
 }
