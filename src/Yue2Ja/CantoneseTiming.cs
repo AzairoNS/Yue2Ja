@@ -13,7 +13,7 @@ internal static class CantoneseTiming {
         int legacyTailLength = Math.Max(1, Math.Min(120, duration / Math.Max(3, inNoteSegments)));
         var positions = Enumerable.Range(0, aliases.Count).Select(i => i < nucleusIndex ? -splitOnsetLead
             : i == nucleusIndex ? 0 : duration - legacyTailLength * (aliases.Count - i)).ToArray();
-        // Ratios apply to the rime after a split ぐ/く, not to that onset itself.
+        // Ratios apply to the rime after a split ぐ/く/ん, not to that onset itself.
         int rimeIndex = splitOnset ? 1 : 0;
         int rimeStart = positions[rimeIndex];
         int rimeDuration = duration - rimeStart;

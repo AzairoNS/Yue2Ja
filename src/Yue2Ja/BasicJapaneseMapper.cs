@@ -6,7 +6,6 @@ internal static class BasicJapaneseMapper {
         [""] = new[] { "あ", "い", "う", "え", "お" },
         ["m"] = new[] { "ま", "み", "む", "め", "も" },
         ["n"] = new[] { "な", "に", "ぬ", "ね", "の" },
-        ["ng"] = new[] { "な", "に", "ぬ", "ね", "の" },
         ["s"] = new[] { "さ", "し", "す", "せ", "そ" },
         ["c"] = new[] { "ちゃ", "ち", "ちゅ", "ちぇ", "ちょ" },
         ["z"] = new[] { "ざ", "じ", "ず", "ぜ", "ぞ" },
@@ -20,7 +19,10 @@ internal static class BasicJapaneseMapper {
         var cv = GetCvCandidates(syllable, splitNucleus).ToArray();
         if (cv.Length == 0) return Array.Empty<string[]>();
         var segments = new List<string[]>();
-        if (splitLabialized && CanSplitLabialized(syllable)) {
+        if (HasNasalOnset(syllable)) {
+            segments.Add(new[] { "ん" });
+            segments.Add(cv);
+        } else if (splitLabialized && CanSplitLabialized(syllable)) {
             segments.Add(new[] { syllable.Initial == "gw" ? "ぐ" : "く" });
             string vowel = cv[0][^1] switch {
                 'ぁ' => "わ", 'ぃ' => "うぃ", 'ぇ' => "うぇ", 'ぉ' => "うぉ", _ => "",
@@ -44,6 +46,8 @@ internal static class BasicJapaneseMapper {
         return segments;
     }
 
+    public static bool HasNasalOnset(CantoneseSyllable syllable) => syllable.Initial == "ng";
+
     public static bool CanSplitLabialized(CantoneseSyllable syllable) =>
         (syllable.Initial is "gw" or "kw")
         && GetCvCandidates(syllable, GetSplitNucleus(syllable)).FirstOrDefault()?.Length > 1;
@@ -54,7 +58,7 @@ internal static class BasicJapaneseMapper {
 
     private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable, string? medialOverride = null) {
         if (syllable.IsSyllabicNasal) { yield return "ん"; yield break; }
-        string initial = syllable.Initial;
+        string initial = HasNasalOnset(syllable) ? "" : syllable.Initial;
         if (initial is "gw" or "kw") initial = initial[..1];
         if (!Rows.TryGetValue(initial, out var row)) yield break;
         string medial = medialOverride ?? syllable.Medial;

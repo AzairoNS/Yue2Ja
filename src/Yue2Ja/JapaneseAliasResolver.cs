@@ -84,7 +84,7 @@ internal static class JapaneseAliasResolver {
 
     // Derive context from the unmapped Japanese CV, never from a pitch/color-suffixed OTO alias.
     public static string? GetEndingVowel(string cv) => cv.Length == 0 ? null : cv[^1] switch {
-        'あ' or 'か' or 'が' or 'さ' or 'ざ' or 'な' or 'ま' or 'や' or 'ゃ' or 'ぁ' => "a",
+        'あ' or 'か' or 'が' or 'さ' or 'ざ' or 'な' or 'ま' or 'や' or 'ゃ' or 'ぁ' or 'わ' => "a",
         'い' or 'き' or 'ぎ' or 'し' or 'じ' or 'に' or 'み' or 'ぃ' or 'ち' => "i",
         'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'ぬ' or 'む' or 'ゆ' or 'ゅ' or 'ぷ' or 'ぅ' => "u",
         'え' or 'け' or 'げ' or 'せ' or 'ぜ' or 'ね' or 'め' or 'ぇ' => "e",

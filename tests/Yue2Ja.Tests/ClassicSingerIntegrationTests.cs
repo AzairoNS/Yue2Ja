@@ -212,14 +212,14 @@ public class ClassicSingerIntegrationTests {
     }
 
     [Theory]
-    [InlineData("gwaa", "ぐ|u あ")]
-    [InlineData("gwi", "ぐ|u い")]
-    [InlineData("gwe", "ぐ|u え")]
-    [InlineData("gwong", "ぐ|u お|o ん")]
-    [InlineData("kwaa", "く|u あ")]
-    [InlineData("kwok", "く|u お|o k")]
-    [InlineData("gwik", "ぐ|u え|e い|i k")]
-    [InlineData("kwik", "く|u え|e い|i k")]
+    [InlineData("gwaa", "ぐ|u わ")]
+    [InlineData("gwi", "ぐ|u うぃ")]
+    [InlineData("gwe", "ぐ|u うぇ")]
+    [InlineData("gwong", "ぐ|u うぉ|o ん")]
+    [InlineData("kwaa", "く|u わ")]
+    [InlineData("kwok", "く|u うぉ|o k")]
+    [InlineData("gwik", "ぐ|u うぇ|e い|i k")]
+    [InlineData("kwik", "く|u うぇ|e い|i k")]
     public void DiskBankWithoutNativeLabializedKanaUsesFullSplitSequence(string lyric, string expectedAliases) {
         var expected = expectedAliases.Split('|');
         WithDiskBank(expected.Concat(new[] { "が", "ぎ", "げ", "ご", "か", "き", "け", "こ" }), singer => {
@@ -366,13 +366,13 @@ subbanks:
 
     [Fact]
     public void SelectedColorSplitOnsetBeatsOtherColorNativeKana() {
-        WithDiskBank(new[] { "ぐぉ", "ぐ_CV", "お_CV", "ん_CV" }, singer => {
+        WithDiskBank(new[] { "ぐぉ", "ぐ_CV", "うぉ_CV", "ん_CV" }, singer => {
             var plugin = new CantoneseToJapanesePhonemizer();
             plugin.SetSinger(singer);
             var note = new Phonemizer.Note { lyric = "gwong", duration = 480, tone = 60,
                 phonemeAttributes = Enumerable.Range(0, 3).Select(i => new Phonemizer.PhonemeAttributes { index = i, voiceColor = "CV" }).ToArray() };
             var result = plugin.Process(new[] { note }, null, null, null, null, Array.Empty<Phonemizer.Note>());
-            Assert.Equal(new[] { "ぐ_CV", "お_CV", "ん_CV" }, result.phonemes.Select(p => p.phoneme));
+            Assert.Equal(new[] { "ぐ_CV", "うぉ_CV", "ん_CV" }, result.phonemes.Select(p => p.phoneme));
         }, MixedColorConfiguration);
     }
 
@@ -435,10 +435,10 @@ subbanks:
     }
 
     [Theory]
-    [InlineData("gwaa", "a ぐ|u あ", "-60|0")]
-    [InlineData("kwaa", "a く|u あ", "-60|0")]
-    [InlineData("gwong", "a ぐ|u お|o ん", "-60|0|360")]
-    [InlineData("kwik", "a く|u え|e い|i k", "-60|0|180|360")]
+    [InlineData("gwaa", "a ぐ|u わ", "-60|0")]
+    [InlineData("kwaa", "a く|u わ", "-60|0")]
+    [InlineData("gwong", "a ぐ|u うぉ|o ん", "-60|0|360")]
+    [InlineData("kwik", "a く|u うぇ|e い|i k", "-60|0|180|360")]
     public void DiskSplitOnsetOccupiesPreviousTailAndVowelStartsCurrentNote(string lyric, string aliasList, string positions) {
         var expected = aliasList.Split('|');
         WithDiskBank(expected, singer => {
@@ -461,7 +461,7 @@ subbanks:
 
     [Fact]
     public void SelectedColorAndIndexedAttributesRemainOnAnticipatedSplitOnset() {
-        WithDiskBank(new[] { "ぐぉ", "a ぐ2_CV", "お_CV", "ん_CV" }, singer => {
+        WithDiskBank(new[] { "ぐぉ", "a ぐ2_CV", "うぉ_CV", "ん_CV" }, singer => {
             var plugin = new CantoneseToJapanesePhonemizer();
             plugin.SetSinger(singer);
             var current = new Phonemizer.Note { lyric = "gwong", tone = 60, position = 480, duration = 480,
@@ -472,7 +472,7 @@ subbanks:
                 } };
             var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480 };
             var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
-            Assert.Equal(new[] { "a ぐ2_CV", "お_CV", "ん_CV" }, result.Select(p => p.phoneme));
+            Assert.Equal(new[] { "a ぐ2_CV", "うぉ_CV", "ん_CV" }, result.Select(p => p.phoneme));
             Assert.Equal(new[] { -60, 0, 360 }, result.Select(p => p.position));
             Assert.Equal(new[] { 0, 1, 2 }, result.Select(p => p.index!.Value));
             Assert.All(result, p => Assert.Null(p.error));
@@ -501,6 +501,53 @@ subbanks:
                 Assert.True(File.Exists(oto.File));
             }
         });
+    }
+
+    [Theory]
+    [InlineData("ngaa", "a ん|n あ", "-60|0")]
+    [InlineData("牙", "a ん|n あ", "-60|0")]
+    [InlineData("nge", "a ん|n え", "-60|0")]
+    [InlineData("ngo", "a ん|n お", "-60|0")]
+    [InlineData("我", "a ん|n お", "-60|0")]
+    [InlineData("ngit", "a ん|n い|i t", "-60|0|360")]
+    [InlineData("ngat", "a ん|n あ|a t", "-60|0|160")]
+    [InlineData("ngak", "a ん|n あ|a k", "-60|0|160")]
+    [InlineData("ngaai", "a ん|n あ|a い", "-60|0|360")]
+    public void DiskNgOnsetUsesNasalBeforeCurrentVowelInsteadOfNaRow(string lyric, string aliasList, string positions) {
+        var expected = aliasList.Split('|');
+        WithDiskBank(expected.Concat(new[] { "な", "に", "ね", "の" }), singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480, tone = 60 };
+            var current = new Phonemizer.Note { lyric = lyric, position = 480, duration = 480, tone = 60 };
+            var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+            Assert.Equal(expected, result.Select(p => p.phoneme));
+            Assert.Equal(positions.Split('|').Select(int.Parse), result.Select(p => p.position));
+            foreach (var phoneme in result) {
+                Assert.Null(phoneme.error);
+                Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+                Assert.True(File.Exists(oto.File));
+            }
+        });
+    }
+
+    [Fact]
+    public void NgOnsetRetainsVoiceColorAndIndependentNasalVowelAndCodaAttributes() {
+        WithDiskBank(new[] { "a ん", "n あ", "a t", "な_CV", "a ん2_CV", "あ_CV", "a t3_CV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var previous = new Phonemizer.Note { lyric = "maa", position = 0, duration = 480, tone = 60 };
+            var current = new Phonemizer.Note { lyric = "ngat", position = 480, duration = 480, tone = 60,
+                phonemeAttributes = new[] {
+                    new Phonemizer.PhonemeAttributes { index = 0, voiceColor = "CV", alternate = 2, toneShift = 12 },
+                    new Phonemizer.PhonemeAttributes { index = 1, voiceColor = "CV" },
+                    new Phonemizer.PhonemeAttributes { index = 2, voiceColor = "CV", alternate = 3, toneShift = -12 },
+                } };
+            var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes;
+            Assert.Equal(new[] { "a ん2_CV", "あ_CV", "a t3_CV" }, result.Select(p => p.phoneme));
+            Assert.Equal(new[] { -60, 0, 160 }, result.Select(p => p.position));
+            Assert.All(result, p => Assert.Null(p.error));
+        }, MixedColorConfiguration);
     }
 
     private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test, string? configuration = null) {
