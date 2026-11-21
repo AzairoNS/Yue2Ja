@@ -23,7 +23,7 @@ internal static class BasicJapaneseMapper {
         if (splitLabialized && CanSplitLabialized(syllable)) {
             segments.Add(new[] { syllable.Initial == "gw" ? "ぐ" : "く" });
             string vowel = cv[0][^1] switch {
-                'ぁ' => "あ", 'ぃ' => "い", 'ぇ' => "え", 'ぉ' => "お", _ => "",
+                'ぁ' => "わ", 'ぃ' => "うぃ", 'ぇ' => "うぇ", 'ぉ' => "うぉ", _ => "",
             };
             segments.Add(new[] { vowel });
         } else {
