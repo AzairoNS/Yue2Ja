@@ -40,20 +40,22 @@ public sealed class CantoneseToJapanesePhonemizer : Phonemizer {
             }
         }
         string parentVoiceColor = GetParentVoiceColor();
+        bool nasalOnset = BasicJapaneseMapper.HasNasalOnset(syllable);
+        int availableOnsetLead = CantoneseTiming.GetSplitOnsetLead(note, prevNeighbour, prevs);
         var segments = BasicJapaneseMapper.GetSegments(syllable);
-        if (segments.Count == 0 || duration < segments.Count) return CantoneseTiming.Empty;
+        int minimumInNoteSegments = segments.Count - (nasalOnset && availableOnsetLead > 0 ? 1 : 0);
+        if (segments.Count == 0 || duration < minimumInNoteSegments) return CantoneseTiming.Empty;
         string firstAlias = "";
         string? firstEnding = null;
         string attempted = "";
         bool foundFirst = false;
-        bool splitOnset = false;
-        int availableOnsetLead = CantoneseTiming.GetSplitOnsetLead(note, prevNeighbour, prevs);
+        bool splitOnset = nasalOnset;
         string selectedColor = note.phonemeAttributes?.FirstOrDefault(a => a.index == 0).voiceColor ?? parentVoiceColor;
         var onsetPasses = string.IsNullOrEmpty(selectedColor)
             ? new[] { VoiceColorSearch.Fallback }
             : new[] { VoiceColorSearch.SelectedOnly, VoiceColorSearch.Fallback };
         foreach (var colorSearch in onsetPasses) {
-            splitOnset = false;
+            splitOnset = nasalOnset;
             segments = BasicJapaneseMapper.GetSegments(syllable);
             foundFirst = JapaneseAliasResolver.TryResolve(singer, segments[0], note, 0,
                 prevNeighbour is null, previousVowel, null, aliasSettings, restartAfterCoda,

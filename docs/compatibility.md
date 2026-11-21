@@ -116,3 +116,13 @@ CantoneseToJapanesePhonemizer 使用正式 Phonemizer.GetParentVoiceColor() 取�
 ai/au/am/an/ang/ap/at/ak 的兩段韻母將分界設在有效長度的 1/3；ik/ing/uk/ung 的三段韻母先取約 1/4 給尾段，其餘分成兩個相近的母音段。整數運算向下取整、後段吸收餘數，每段至少 1 tick。這兩類不用 120 ticks 尾段上限；其他韻母沿用舊配置。
 
 gw/kw 的提前／音符內聲母不計入有效韻母長度；未提前時，沿用聲母既有時間後，對剩餘部分套比例。沒有變更錄音選擇、聲色、覆寫 index 或前音符邊界算法。
+
+## ng 聲母鼻音拆分（組件版本 0.1.11）
+
+基於 main `305174a`。保留使用者 README 的 v1 標題及 gw/kw 拆分母音わ/うぃ/うぇ/うぉ。另將わ的 context 標成 a，避免後續 Alias 遺失 a 連接。
+
+Initial == ng 時，GetSegments 固定產生 ん + 零聲母母音候選，再接原有滑音／韻尾。移除舊 ng→な行候選，不擴大 Parser 的合法組合表。Initial 為空、Medial 為 ng 的成音節鼻音不走此路徑。
+
+Process 將 ng 視為已拆分聲母，沿用 GetSplitOnsetLead 的負位置、前字末音符／延長音符邊界。若可提前，計算最少音符內段數時扣除鼻音，允許單 tick 的主母音。韻母比例排除鼻音，index 0/1/2 分別可覆寫聲色與音高。
+
+沒有相鄰前音符或可用提前長度時，維持既有音符內分段策略；不修改核心或直接移動前音符。前後 Alias 查找使用既有 a ん、n あ、* CV、CV 及閉音節重啟規則。
