@@ -1,4 +1,4 @@
-# CantoneseToJapanesePhonemizer v0.1.10
+# CantoneseToJapanesePhonemizer v1
 
 OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調粵拼（`maa`）或帶聲調粵拼（`maa1`）。使用官方同款 `csharp-pinyin` 的 `Pinyin.Jyutping` 進行漢字 G2P；亦可用 `媽[maa]` 的 phonetic hint 覆寫讀音。每個音符支援單字／單音節，多字歌詞請先拆到不同音符。
 
