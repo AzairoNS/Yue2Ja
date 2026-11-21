@@ -4,45 +4,9 @@ OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調�
 
 架構參考官方 KOtoJA 的 IMF 與直接 `Process()` 控制。粵拼以獨立解析器處理，沒有韓文 Unicode 拆解。
 
-## 建置與測試
-
-需要 .NET 10 SDK。已驗證的 OpenUtau commit：`2005b9670ac312aaf0bbf2b42767fb70fe9185dd`（`net10.0`）。原本 Yue2Ja 儲存庫沒有專案或 DLL，因此本次以官方此版本作為相容性基準。
-
-預設目錄：
-
-```text
-parent/
-  Yue2Ja/
-  OpenUtau-reference/
-```
-
-準備官方原始碼後執行：
-
-```sh
-git clone https://github.com/stakira/OpenUtau.git ../OpenUtau-reference
-git -C ../OpenUtau-reference checkout 2005b9670ac312aaf0bbf2b42767fb70fe9185dd
-dotnet build Yue2Ja.slnx -c Release
-dotnet test Yue2Ja.slnx -c Release --no-build
-```
-
-亦可指定其他原始碼目錄：
-
-```sh
-dotnet build Yue2Ja.slnx -c Release -p:OpenUtauSourceDir=/absolute/path/to/OpenUtau
-dotnet test Yue2Ja.slnx -c Release -p:OpenUtauSourceDir=/absolute/path/to/OpenUtau
-```
-
-只有已安裝的官方 DLL 時，可單獨編譯插件：
-
-```sh
-dotnet build src/Yue2Ja/Yue2Ja.csproj -c Release -p:OpenUtauCorePath=/absolute/path/to/OpenUtau.Core.dll
-```
-
-這個選項不代表任何其他 OpenUtau 版本均相容；須重新檢查該版本的 TargetFramework 與 API。整合測試建議使用原始碼參考，以取得完整 runtime dependencies。
-
 ## 安裝與操作
 
-1. 將新的 `src/Yue2Ja/bin/Release/net10.0/Yue2Ja.dll` 放到 OpenUtau 資料目錄的 `Plugins` 資料夾，替換舊版並移除其他位置的重複 Yue2Ja DLL。官方 OpenUtau 本身已包含相同版本的 `Pinyin.dll`；不需覆蓋它。不要把建置用的 `OpenUtau.Core.dll`、OpenUtau UI 或內建插件 DLL 複製進 Plugins。
+1. 將新的 `src/Yue2Ja/bin/Release/net10.0/Yue2Ja.dll` 放到 OpenUtau 資料目錄的 `Plugins` 資料夾，替換舊版並移除其他位置的重複 Yue2Ja DLL。官方 OpenUtau 本身已包含相同版本的 `Pinyin.dll`；不需覆蓋它。
 2. 重新啟動對應版本的 OpenUtau，選擇 `YUEtoJA` / `Cantonese to Japanese Phonemizer`。
 3. 選擇有 `ま` CV 錄音的日文音源，分別輸入 `媽`、`maa`、`maa1`，應輸出音源實際的 mapped alias（例如 `ま` 或 `まC4`）。
 4. 換用沒有對應錄音的音源，應沒有成功的 phoneme；缺 Alias 時回傳帶 `Phoneme.error` 的錯誤結果，訊息包含失敗段落及查找過的 Alias，不冒充成功。
