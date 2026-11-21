@@ -126,3 +126,11 @@ Initial == ng 時，GetSegments 固定產生 ん + 零聲母母音候選，再�
 Process 將 ng 視為已拆分聲母，沿用 GetSplitOnsetLead 的負位置、前字末音符／延長音符邊界。若可提前，計算最少音符內段數時扣除鼻音，允許單 tick 的主母音。韻母比例排除鼻音，index 0/1/2 分別可覆寫聲色與音高。
 
 沒有相鄰前音符或可用提前長度時，維持既有音符內分段策略；不修改核心或直接移動前音符。前後 Alias 查找使用既有 a ん、n あ、* CV、CV 及閉音節重啟規則。
+
+## 成音節 m 原生錄音（組件版本 0.1.12）
+
+基於 PR #10 合併後 main `a041f8d`。Mapper 只在 IsSyllabicNasal 且 Medial == m 時加入 m 候選，再以ん作備用；成音節 ng 只保留ん候選。
+
+AliasResolver 對 m 候選產生獨立 m、前母音 VC、初始 - m、其他 a/i/u/e/o VC，然後才處理ん候選。此搜尋位於既有 voice color 輪次之內，保留精確聲色優先、alternate、toneShift 和 prefix/suffix 映射。VCPAD 用於母音 VC；初始 m 同時接受 VCVPAD 及不同的 VCPAD。
+
+原生 m 的後接 context 使用 n，與既有ん近似一致，不從 mapped Alias 的音高／聲色後綴猜測母音。沒有更改 Process、時間控制、Parser、G2P、韻尾 m 或 ng 拆分。

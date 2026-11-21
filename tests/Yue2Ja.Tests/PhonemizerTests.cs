@@ -926,4 +926,99 @@ public class PhonemizerTests {
         Assert.Equal(new[] { -60, 0 }, result.Select(p => p.position));
     }
 
+    [Theory]
+    [InlineData("m")] [InlineData("- m")]
+    [InlineData("a m")] [InlineData("i m")] [InlineData("u m")]
+    [InlineData("e m")] [InlineData("o m")]
+    public void SyllabicMUsesNativeOrVcBeforeJapaneseNasal(string alias) {
+        var singer = new Singer();
+        singer.Aliases[alias] = alias + "C4";
+        singer.Aliases["ん"] = "ん";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        foreach (string lyric in new[] { "m", "m4", " M4 " }) {
+            var phoneme = Assert.Single(Run(plugin, lyric).phonemes);
+            Assert.Equal(alias + "C4", phoneme.phoneme);
+            Assert.Equal(0, phoneme.index);
+            Assert.Equal(0, phoneme.position);
+            Assert.Null(phoneme.error);
+        }
+        Assert.DoesNotContain(singer.Requests, r => r.Alias is "m4" or "ん");
+    }
+
+    [Fact]
+    public void BareSyllabicMPrecedesAllVcVariants() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "m", "- m", "a m", "i m", "u m", "e m", "o m", "ん" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        Assert.Equal("m", Assert.Single(Run(plugin, "m4").phonemes).phoneme);
+        Assert.Equal(("m", 60, ""), Assert.Single(singer.Requests));
+    }
+
+    [Theory]
+    [InlineData("maa", "a m")] [InlineData("nei", "i m")]
+    [InlineData("syu", "u m")] [InlineData("ce", "e m")]
+    [InlineData("ngo", "o m")] [InlineData("ng5", "- m")]
+    public void SyllabicMVcPrefersActualPreviousVowel(string previousLyric, string expected) {
+        var singer = new Singer();
+        foreach (string alias in new[] { "- m", "a m", "i m", "u m", "e m", "o m", "ん" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var previous = new Phonemizer.Note { lyric = previousLyric, position = 0, duration = 480, tone = 60 };
+        var current = new Phonemizer.Note { lyric = "m4", position = 480, duration = 480, tone = 60 };
+        var phoneme = Assert.Single(plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous }).phonemes);
+        Assert.Equal(expected, phoneme.phoneme);
+        Assert.Equal(0, phoneme.position);
+        Assert.Null(phoneme.error);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias == "n m");
+    }
+
+    [Fact]
+    public void SyllabicMFallsBackToNasalAndReportsMissingAllCandidates() {
+        var singer = new Singer();
+        singer.Aliases["ん"] = "ん";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        Assert.Equal("ん", Assert.Single(Run(plugin, "m4").phonemes).phoneme);
+        foreach (string alias in new[] { "m", "- m", "a m", "i m", "u m", "e m", "o m" })
+            Assert.Contains((alias, 60, ""), singer.Requests);
+        singer.Aliases.Clear();
+        var failed = Assert.Single(Run(plugin, "m4").phonemes);
+        Assert.NotNull(failed.error);
+        Assert.Contains("m, - m, a m, i m, u m, e m, o m", failed.error.Message);
+    }
+
+    [Fact]
+    public void SyllabicMAppliesIndexZeroOverridesAndPreservesFollowingNasalContext() {
+        var singer = new Singer();
+        singer.Aliases["m2"] = "m2_softC5";
+        singer.Aliases["n ね"] = "n ね";
+        singer.Aliases["e い"] = "e い";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        var attributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, alternate = 2, toneShift = 12, voiceColor = "soft" } };
+        var phoneme = Assert.Single(Run(plugin, "m4", attributes).phonemes);
+        Assert.Equal("m2_softC5", phoneme.phoneme);
+        Assert.Equal(0, phoneme.position);
+        Assert.Contains(("m2", 72, "soft"), singer.Requests);
+        var previous = new Phonemizer.Note { lyric = "m4", position = 0, duration = 480 };
+        var current = new Phonemizer.Note { lyric = "nei", position = 480, duration = 480, tone = 60 };
+        var result = plugin.Process(new[] { current }, previous, null, previous, null, new[] { previous });
+        Assert.Equal(new[] { "n ね", "e い" }, result.phonemes.Select(p => p.phoneme));
+    }
+
+    [Fact]
+    public void NativeSyllabicMDoesNotChangeCodaMOrSyllabicNg() {
+        var singer = new Singer();
+        foreach (string alias in new[] { "m", "さ", "a m", "ん" }) singer.Aliases[alias] = alias;
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+        Assert.Equal(new[] { "さ", "a m" }, Run(plugin, "sam").phonemes.Select(p => p.phoneme));
+        Assert.DoesNotContain(singer.Requests, r => r.Alias == "m");
+        singer.Requests.Clear();
+        Assert.Equal("ん", Assert.Single(Run(plugin, "ng5").phonemes).phoneme);
+        Assert.DoesNotContain(singer.Requests, r => r.Alias == "m");
+    }
+
 }

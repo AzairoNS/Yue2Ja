@@ -71,6 +71,18 @@ internal static class JapaneseAliasResolver {
     }
 
     private static IEnumerable<string> GetAliases(string cv, bool phraseStart, string? previousVowel, JapaneseAliasSettings settings, bool restartAfterCoda) {
+        if (cv == "m") {
+            // Native syllabic m, then contextual VC, then the remaining VC recordings.
+            yield return "m";
+            bool hasVowel = previousVowel is "a" or "i" or "u" or "e" or "o";
+            if (hasVowel) yield return previousVowel + settings.VcPad + "m";
+            yield return "-" + settings.VcvPad + "m";
+            if (settings.VcPad != settings.VcvPad) yield return "-" + settings.VcPad + "m";
+            foreach (string vowel in new[] { "a", "i", "u", "e", "o" }) {
+                if (!hasVowel || vowel != previousVowel) yield return vowel + settings.VcPad + "m";
+            }
+            yield break;
+        }
         if (phraseStart || restartAfterCoda) {
             yield return cv;
             yield return "-" + settings.VcvPad + cv;
@@ -82,8 +94,8 @@ internal static class JapaneseAliasResolver {
         }
     }
 
-    // Derive context from the unmapped Japanese CV, never from a pitch/color-suffixed OTO alias.
-    public static string? GetEndingVowel(string cv) => cv.Length == 0 ? null : cv[^1] switch {
+    // Derive context from the unmapped CV/syllabic m, never from a pitch/color suffix.
+    public static string? GetEndingVowel(string cv) => cv == "m" ? "n" : cv.Length == 0 ? null : cv[^1] switch {
         'あ' or 'か' or 'が' or 'さ' or 'ざ' or 'な' or 'ま' or 'や' or 'ゃ' or 'ぁ' or 'わ' => "a",
         'い' or 'き' or 'ぎ' or 'し' or 'じ' or 'に' or 'み' or 'ぃ' or 'ち' => "i",
         'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'ぬ' or 'む' or 'ゆ' or 'ゅ' or 'ぷ' or 'ぅ' => "u",
