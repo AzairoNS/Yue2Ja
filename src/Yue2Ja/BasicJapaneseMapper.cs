@@ -57,7 +57,11 @@ internal static class BasicJapaneseMapper {
     };
 
     private static IEnumerable<string> GetCvCandidates(CantoneseSyllable syllable, string? medialOverride = null) {
-        if (syllable.IsSyllabicNasal) { yield return "ん"; yield break; }
+        if (syllable.IsSyllabicNasal) {
+            if (syllable.Medial == "m") yield return "m";
+            yield return "ん";
+            yield break;
+        }
         string initial = HasNasalOnset(syllable) ? "" : syllable.Initial;
         if (initial is "gw" or "kw") initial = initial[..1];
         if (!Rows.TryGetValue(initial, out var row)) yield break;

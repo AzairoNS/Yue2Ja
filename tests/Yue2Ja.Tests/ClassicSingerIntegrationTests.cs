@@ -550,6 +550,56 @@ subbanks:
         }, MixedColorConfiguration);
     }
 
+    [Theory]
+    [InlineData("m")] [InlineData("- m")]
+    [InlineData("a m")] [InlineData("i m")] [InlineData("u m")]
+    [InlineData("e m")] [InlineData("o m")]
+    public void DiskSyllabicMNativeAndVcRecordingsPrecedeNasalFallback(string alias) {
+        WithDiskBank(new[] { alias, "ん" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var phoneme = Assert.Single(plugin.Process(new[] { new Phonemizer.Note { lyric = "m4", tone = 60, duration = 480 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes);
+            Assert.Equal(alias, phoneme.phoneme);
+            Assert.Equal(0, phoneme.position);
+            Assert.Null(phoneme.error);
+            Assert.True(singer.TryGetMappedOto(phoneme.phoneme, 60, "", out var oto));
+            Assert.True(File.Exists(oto.File));
+        });
+    }
+
+    [Theory]
+    [InlineData("CV", "ん_CV")]
+    [InlineData("CVVC", "m_CVVC")]
+    [InlineData("VCV", "o m_VCV")]
+    public void SyllabicMRetainsSelectedColorPriority(string color, string expected) {
+        WithDiskBank(new[] { "m", "ん_CV", "m_CVVC", "o m_VCV" }, singer => {
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var note = new Phonemizer.Note { lyric = "m4", tone = 60, duration = 480,
+                phonemeAttributes = new[] { new Phonemizer.PhonemeAttributes { index = 0, voiceColor = color } } };
+            var phoneme = Assert.Single(plugin.Process(new[] { note }, null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes);
+            Assert.Equal(expected, phoneme.phoneme);
+            Assert.Null(phoneme.error);
+        }, MixedColorConfiguration);
+    }
+
+    [Theory]
+    [InlineData("a_m")]
+    [InlineData("-_m")]
+    [InlineData("-~m")]
+    public void SyllabicMHonorsPresampVcAndInitialSeparators(string alias) {
+        const string configuration = "text_file_encoding: utf-8\n";
+        WithDiskBank(new[] { alias, "ん" }, singer => {
+            File.WriteAllText(Path.Combine(singer.Location, "presamp.ini"), "[ALIAS]\nVCPAD=_\nVCVPAD=~\n", new UTF8Encoding(false));
+            var plugin = new CantoneseToJapanesePhonemizer();
+            plugin.SetSinger(singer);
+            var phoneme = Assert.Single(plugin.Process(new[] { new Phonemizer.Note { lyric = "m4", duration = 480, tone = 60 } },
+                null, null, null, null, Array.Empty<Phonemizer.Note>()).phonemes);
+            Assert.Equal(alias, phoneme.phoneme);
+            Assert.Null(phoneme.error);
+        }, configuration);
+    }
     private static void WithDiskBank(IEnumerable<string> aliases, Action<ClassicSinger> test, string? configuration = null) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         string directory = Path.Combine(Path.GetTempPath(), "Yue2Ja-restart-" + Guid.NewGuid().ToString("N"));
