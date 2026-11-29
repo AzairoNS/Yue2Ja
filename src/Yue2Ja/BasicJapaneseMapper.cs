@@ -4,14 +4,21 @@ namespace Yue2Ja;
 internal static class BasicJapaneseMapper {
     private static readonly IReadOnlyDictionary<string, string[]> Rows = new Dictionary<string, string[]> {
         [""] = new[] { "あ", "い", "う", "え", "お" },
+        ["b"] = new[] { "ば", "び", "ぶ", "べ", "ぼ" },
+        ["p"] = new[] { "ぱ", "ぴ", "ぷ", "ぺ", "ぽ" },
         ["m"] = new[] { "ま", "み", "む", "め", "も" },
+        ["f"] = new[] { "ふぁ", "ふぃ", "ふ", "ふぇ", "ふぉ" },
+        ["d"] = new[] { "だ", "でぃ", "どぅ", "で", "ど" },
+        ["t"] = new[] { "た", "てぃ", "とぅ", "て", "と" },
         ["n"] = new[] { "な", "に", "ぬ", "ね", "の" },
-        ["s"] = new[] { "さ", "し", "す", "せ", "そ" },
-        ["c"] = new[] { "ちゃ", "ち", "ちゅ", "ちぇ", "ちょ" },
-        ["z"] = new[] { "ざ", "じ", "ず", "ぜ", "ぞ" },
-        ["j"] = new[] { "や", "い", "ゆ", "いぇ", "よ" },
+        ["l"] = new[] { "ら", "り", "る", "れ", "ろ" },
         ["g"] = new[] { "が", "ぎ", "ぐ", "げ", "ご" },
         ["k"] = new[] { "か", "き", "く", "け", "こ" },
+        ["h"] = new[] { "は", "ひ", "ふ", "へ", "ほ" },
+        ["z"] = new[] { "ざ", "じ", "ず", "ぜ", "ぞ" },
+        ["c"] = new[] { "ちゃ", "ち", "ちゅ", "ちぇ", "ちょ" },
+        ["s"] = new[] { "さ", "し", "す", "せ", "そ" },
+        ["j"] = new[] { "や", "い", "ゆ", "いぇ", "よ" },
     };
 
     public static IReadOnlyList<string[]> GetSegments(CantoneseSyllable syllable, bool splitLabialized = false) {
