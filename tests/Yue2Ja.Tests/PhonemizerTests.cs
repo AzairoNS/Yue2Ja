@@ -185,6 +185,23 @@ public class PhonemizerTests {
         Assert.NotNull(Assert.Single(Run(plugin, "nei").phonemes).error);
     }
 
+    [Theory]
+    [InlineData("loeng", "ろ")]
+    [InlineData("hoeng", "ほ")]
+    public void NewlyMappedInitialsPreserveOContextForNgFinal(string lyric, string cv) {
+        var singer = new Singer();
+        singer.Aliases[cv] = cv + "C4";
+        singer.Aliases["o ん"] = "o んC4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+
+        var result = Run(plugin, lyric).phonemes;
+
+        Assert.Equal(new[] { cv + "C4", "o んC4" }, result.Select(p => p.phoneme));
+        Assert.All(result, phoneme => Assert.Null(phoneme.error));
+        Assert.Contains(("o ん", 60, ""), singer.Requests);
+    }
+
     [Fact]
     public void EachSegmentUsesItsOwnAttributes() {
         var singer = new Singer();

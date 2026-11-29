@@ -96,11 +96,18 @@ internal static class JapaneseAliasResolver {
 
     // Derive context from the unmapped CV/syllabic m, never from a pitch/color suffix.
     public static string? GetEndingVowel(string cv) => cv == "m" ? "n" : cv.Length == 0 ? null : cv[^1] switch {
-        'あ' or 'か' or 'が' or 'さ' or 'ざ' or 'な' or 'ま' or 'や' or 'ゃ' or 'ぁ' or 'わ' => "a",
-        'い' or 'き' or 'ぎ' or 'し' or 'じ' or 'に' or 'み' or 'ぃ' or 'ち' => "i",
-        'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'ぬ' or 'む' or 'ゆ' or 'ゅ' or 'ぷ' or 'ぅ' => "u",
-        'え' or 'け' or 'げ' or 'せ' or 'ぜ' or 'ね' or 'め' or 'ぇ' => "e",
-        'お' or 'こ' or 'ご' or 'そ' or 'ぞ' or 'の' or 'も' or 'よ' or 'ょ' or 'と' or 'ぉ' => "o",
+        // Every basic Japanese row is listed here. This must follow the mapper,
+        // because the value is used to construct the following VCV/VC alias.
+        'あ' or 'か' or 'が' or 'さ' or 'ざ' or 'た' or 'だ' or 'な' or 'は' or 'ば' or 'ぱ'
+            or 'ま' or 'や' or 'ら' or 'わ' or 'ゃ' or 'ぁ' => "a",
+        'い' or 'き' or 'ぎ' or 'し' or 'じ' or 'ち' or 'ぢ' or 'に' or 'ひ' or 'び' or 'ぴ'
+            or 'み' or 'り' or 'ぃ' => "i",
+        'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'つ' or 'づ' or 'ぬ' or 'ふ' or 'ぶ' or 'ぷ'
+            or 'む' or 'ゆ' or 'る' or 'ゅ' or 'ぅ' => "u",
+        'え' or 'け' or 'げ' or 'せ' or 'ぜ' or 'て' or 'で' or 'ね' or 'へ' or 'べ' or 'ぺ'
+            or 'め' or 'れ' or 'ぇ' => "e",
+        'お' or 'こ' or 'ご' or 'そ' or 'ぞ' or 'と' or 'ど' or 'の' or 'ほ' or 'ぼ' or 'ぽ'
+            or 'も' or 'よ' or 'ろ' or 'を' or 'ょ' or 'ぉ' => "o",
         'ん' => "n", _ => null,
     };
 }
