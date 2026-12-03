@@ -87,6 +87,11 @@ internal static class BasicJapaneseMapper {
             yield return preferred[vowel];
             yield break;
         }
+        // si/zi can use dedicated Japanese small-i recordings when the bank has
+        // them. Keep the ordinary shi/ji mapping as a compatible fallback.
+        if (medial == "i" && (initial is "s" or "z")) {
+            yield return initial == "s" ? "すぃ" : "ずぃ";
+        }
         yield return row[vowel];
     }
 }

@@ -186,6 +186,34 @@ public class PhonemizerTests {
     }
 
     [Theory]
+    [InlineData("si", "すぃ", "し")]
+    [InlineData("zi", "ずぃ", "じ")]
+    public void SiAndZiPreferDedicatedSmallIAlias(string lyric, string preferred, string fallback) {
+        var singer = new Singer();
+        singer.Aliases[preferred] = preferred + "C4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+
+        Assert.Equal(preferred + "C4", Assert.Single(Run(plugin, lyric).phonemes).phoneme);
+        Assert.Contains((preferred, 60, ""), singer.Requests);
+        Assert.DoesNotContain((fallback, 60, ""), singer.Requests);
+    }
+
+    [Theory]
+    [InlineData("si", "すぃ", "し")]
+    [InlineData("zi", "ずぃ", "じ")]
+    public void SiAndZiFallBackToShiAndJiWithoutDedicatedRecording(string lyric, string preferred, string fallback) {
+        var singer = new Singer();
+        singer.Aliases[fallback] = fallback + "C4";
+        var plugin = new CantoneseToJapanesePhonemizer();
+        plugin.SetSinger(singer);
+
+        Assert.Equal(fallback + "C4", Assert.Single(Run(plugin, lyric).phonemes).phoneme);
+        Assert.Contains((preferred, 60, ""), singer.Requests);
+        Assert.Contains((fallback, 60, ""), singer.Requests);
+    }
+
+    [Theory]
     [InlineData("loeng", "ろ")]
     [InlineData("hoeng", "ほ")]
     public void NewlyMappedInitialsPreserveOContextForNgFinal(string lyric, string cv) {
