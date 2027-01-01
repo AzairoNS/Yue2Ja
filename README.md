@@ -4,7 +4,7 @@ OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調�
 
 架構參考官方 KOtoJA 的 IMF 與直接 `Process()` 控制。粵拼以獨立解析器處理，沒有韓文 Unicode 拆解。
 
-建議先編輯oto加上k, p, t行CVVC，效果更好
+強烈建議先編輯oto加上k, p, t, m行CVVC，效果更好
 
 ## 安裝與操作
 
