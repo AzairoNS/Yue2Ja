@@ -4,6 +4,8 @@ OpenUtau 外部 DLL 插件。輸入單個漢字（`媽`、`妈`）、無聲調�
 
 架構參考官方 KOtoJA 的 IMF 與直接 `Process()` 控制。粵拼以獨立解析器處理，沒有韓文 Unicode 拆解。
 
+建議先編輯oto加上k, p, t行CVVC，效果更好
+
 ## 安裝與操作
 
 1. 將新的 `src/Yue2Ja/bin/Release/net10.0/Yue2Ja.dll` 放到 OpenUtau 資料目錄的 `Plugins` 資料夾，替換舊版並移除其他位置的重複 Yue2Ja DLL。官方 OpenUtau 本身已包含相同版本的 `Pinyin.dll`；不需覆蓋它。
